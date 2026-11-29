@@ -73,8 +73,19 @@ To build the standalone Windows launcher from a development checkout, run
 `%USERPROFILE%\.codex\patches`, updates the `Codex Plus-win32` directory
 beside the executable, and starts Codex with `%USERPROFILE%\.codex` and
 `%APPDATA%\Codex` as its profiles. Run with `--dry-run` to inspect the
-selected version and paths. Close existing Codex instances before launching
-the copy because they share those profiles.
+selected version and paths. If the target copy is already running, the
+executable shows a terminal menu:
+
+- **Запустить ещё один** starts the current build without applying changes;
+  it uses the same profile and may activate the existing window.
+- **Закрыть активный** closes that copy and its tray processes, applies the
+  update, then starts it again. Closing may interrupt an active operation.
+- Choose **0** to exit without changing the running app.
+
+The patched copy and the Microsoft Store Codex app share these profiles, so do
+not run both at the same time. If the default launcher file is already open,
+build a second executable with
+`npm run build:windows-exe -- --output work/codex-plus-patcher-next.exe`.
 Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
 
 The Windows x64 port supports Microsoft Store Codex app version

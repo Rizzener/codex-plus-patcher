@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { applyWindowsApp, defaultWindowsSource, launchWindowsApp } = require("./core/windows-app");
+const { applyWindowsApp, closeWindowsAppProcesses, defaultWindowsSource, launchWindowsApp,
+  windowsAppProcessIds } = require("./core/windows-app");
+const { promptRunningCopyAction } = require("./core/windows-launcher-menu");
 const { discoverRuntimePluginManifests, loadRuntimePlugins } = require("./core/runtime-plugins");
 
 async function main() {
@@ -12,6 +14,20 @@ async function main() {
   fs.mkdirSync(pluginsDir, { recursive: true });
   const runtimePlugins = loadRuntimePlugins(discoverRuntimePluginManifests(pluginsDir));
   const dryRun = process.argv.includes("--dry-run");
+  if (!dryRun) {
+    const activePids = windowsAppProcessIds(targetApp);
+    if (activePids.length) {
+      const action = await promptRunningCopyAction({ pids: activePids });
+      if (action === "exit") return;
+      if (action === "launch") {
+        const launched = await launchWindowsApp({ targetApp, devHome: codexHome, electronUserDataPath: userData });
+        console.log(`Started Codex Plus (PID ${launched.pid}); the existing window may be activated.`);
+        return;
+      }
+      console.log("Closing the active patched Codex copy...");
+      await closeWindowsAppProcesses(targetApp);
+    }
+  }
   const result = applyWindowsApp({ sourceApp: defaultWindowsSource(), targetApp, runtimePlugins, dryRun });
   if (dryRun) {
     console.log(JSON.stringify({ patchSet: result.patchSet, targetApp, codexHome, userData,

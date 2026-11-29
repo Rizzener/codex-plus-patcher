@@ -72,16 +72,55 @@ function reserveTarget(target) {
 }
 
 function assertWindowsAppStopped(target) {
+  const pids = windowsAppProcessIds(target);
+  if (pids.length) throw new Error(`Close the patched Codex copy (PID ${pids.join(", ")}), including its tray icon, then retry apply.`);
+}
+
+function windowsAppProcessIds(target, { execute = execFileSync } = {}) {
   const command = [
     "$ErrorActionPreference = 'Stop'",
-    '$running = Get-CimInstance Win32_Process -Filter "Name = \'ChatGPT.exe\'" |',
-    "Where-Object { $_.ExecutablePath -eq $env:CODEX_PLUS_TARGET_EXECUTABLE } | Select-Object -First 1",
-    "if ($running) { $running.ProcessId }",
+    '$processIds = @(Get-CimInstance Win32_Process -Filter "Name = \'ChatGPT.exe\'" |',
+    "Where-Object { $_.ExecutablePath -eq $env:CODEX_PLUS_TARGET_EXECUTABLE -and $_.CommandLine -notmatch '--type=' } |",
+    "Select-Object -ExpandProperty ProcessId)",
+    "ConvertTo-Json -InputObject $processIds -Compress",
   ].join("\n");
-  const pid = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-    encoding: "utf8", windowsHide: true, env: { ...process.env, CODEX_PLUS_TARGET_EXECUTABLE: path.join(target, executableName) },
-  }).trim();
-  if (pid) throw new Error(`Close the patched Codex copy (PID ${pid}), including its tray icon, then retry apply.`);
+  const output = execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    encoding: "utf8", windowsHide: true, env: { ...process.env, CODEX_PLUS_TARGET_EXECUTABLE: path.resolve(target, executableName) },
+  }).trim().replace(/^\uFEFF/, "");
+  if (!output) return [];
+  const parsed = JSON.parse(output);
+  const values = Array.isArray(parsed) ? parsed : [parsed];
+  return [...new Set(values.map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
+}
+
+async function closeWindowsAppProcesses(target, {
+  findProcessIds = windowsAppProcessIds,
+  killProcess = (pid) => execFileSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
+    windowsHide: true, stdio: "ignore",
+  }),
+  sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  timeoutMs = 15000,
+} = {}) {
+  const pids = findProcessIds(target);
+  for (const pid of pids) {
+    try {
+      killProcess(pid);
+    } catch (error) {
+      if (findProcessIds(target).includes(pid)) {
+        throw new Error(`Could not close patched Codex PID ${pid}: ${error.message}`, { cause: error });
+      }
+    }
+  }
+  const deadline = Date.now() + timeoutMs;
+  let remaining = findProcessIds(target);
+  while (remaining.length && Date.now() < deadline) {
+    await sleep(200);
+    remaining = findProcessIds(target);
+  }
+  if (remaining.length) {
+    throw new Error(`Timed out waiting for patched Codex processes to close: ${remaining.join(", ")}`);
+  }
+  return pids;
 }
 
 function replaceWindowsPayload(target, stage, { rename = fs.renameSync } = {}) {
@@ -240,4 +279,5 @@ function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebu
   }).finally(release);
 }
 
-module.exports = { DEFAULT_WINDOWS_TARGET, applyWindowsApp, defaultWindowsSource, launchWindowsApp, replaceWindowsAsarIntegrity, replaceWindowsPayload };
+module.exports = { DEFAULT_WINDOWS_TARGET, applyWindowsApp, closeWindowsAppProcesses, defaultWindowsSource,
+  launchWindowsApp, replaceWindowsAsarIntegrity, replaceWindowsPayload, windowsAppProcessIds };

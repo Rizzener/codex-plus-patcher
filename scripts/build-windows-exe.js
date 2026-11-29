@@ -6,7 +6,19 @@ const esbuild = require("esbuild");
 
 if (process.platform !== "win32") throw new Error("Build the Windows executable on Windows");
 const root = path.resolve(__dirname, "..");
-const output = path.join(root, "work", "codex-plus-patcher.exe");
+const outputIndex = process.argv.indexOf("--output");
+if (outputIndex >= 0 && (process.argv[outputIndex + 1] == null || process.argv[outputIndex + 1].startsWith("--"))) {
+  throw new Error("--output requires an executable path under work/");
+}
+const output = outputIndex < 0
+  ? path.join(root, "work", "codex-plus-patcher.exe")
+  : path.resolve(root, process.argv[outputIndex + 1]);
+const workRoot = path.join(root, "work");
+const relativeOutput = path.relative(workRoot, output);
+if (!relativeOutput || relativeOutput === ".." || relativeOutput.startsWith(".." + path.sep) || path.isAbsolute(relativeOutput) ||
+    path.extname(output).toLowerCase() !== ".exe") {
+  throw new Error("--output requires an executable path under work/");
+}
 const build = fs.mkdtempSync(path.join(os.tmpdir(), "codex-plus-build-"));
 try {
   const assets = {};
