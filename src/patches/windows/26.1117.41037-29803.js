@@ -4,11 +4,26 @@ const { replaceOnce } = require("../lib/replace");
 const title = "<title>ChatGPT</title>";
 const runtime = '<script src="./assets/codex-plus/runtime.js"></script>';
 
-function patchNativeModelPicker(source) {
-  const anchor = "let eH=(0,f.uR)(er,et),e$=(0,f.MD)(ew,eH);";
-  return replaceOnce(source, anchor,
-    "[er,el]=window.CodexPlusHost.adapters.pluginModels.prepare(er,el,et);" + anchor,
+const composerPicker = nativeModelPicker("let eG=(0,f.uR)(et,el),eJ=(0,f.MD)(ey,eG);", "et", "eo", "el");
+
+function patchComposerPicker(source) {
+  return replaceOnce(composerPicker(source), "let n9=eQ,te=n9?.find",
+    "let n9=window.CodexPlusHost.adapters.pluginModels.catalog(eQ,nR),te=n9?.find",
+    "Windows composer model catalog");
+}
+
+function nativeModelPicker(anchor, models, options, selectedModel) {
+  const args = models + "," + options;
+  return (source) => replaceOnce(source, anchor,
+    `[${args}]=window.CodexPlusHost.adapters.pluginModels.prepare(${args},${selectedModel});` + anchor,
     "Windows native model list");
+}
+
+function modelSettingsCatalog(data, loading, query) {
+  const anchor = `let{data:${data},isLoading:${loading}}=${query}`;
+  return (source) => replaceOnce(source, anchor,
+    `let{data:CPXCatalog,isLoading:${loading}}=${query},${data}=window.CodexPlusHost.adapters.pluginModels.catalogData(CPXCatalog)`,
+    "Windows model settings catalog");
 }
 
 function patchNativeProviderRequests(source) {
@@ -27,7 +42,8 @@ module.exports = {
   asarSha256: "8a437aad94098770c1bf5fd5385c204e162b62c6d7917f688741d74e05babe90",
   executableSha256: "21c2eac7703b43611392234738f669a8af23907585b231ebde54ca3cb104cc82",
   fileTransforms: [
-    ["webview/assets/async/300239.0dc1893389.js", patchNativeModelPicker],
+    ["webview/assets/async/300239.0dc1893389.js",
+      nativeModelPicker("let eH=(0,f.uR)(er,et),e$=(0,f.MD)(ew,eH);", "er", "el", "et")],
     ["webview/assets/async/911644.eaf037cac0.js", patchNativeProviderRequests],
     ["webview/assets/async/76344.84ea1532bf.js", (source) => {
       const withService = replaceOnce(source, 'var e_=n("i5AJ")', 'var CPXNT=n("SGsN"),e_=n("i5AJ")', "Windows notification module");
@@ -44,6 +60,11 @@ module.exports = {
     }],
     [".vite/build/preload.js", (source) =>
       source + '\nrequire("electron").contextBridge.exposeInMainWorld("__codexPlusOpenDevTools",()=>require("electron").ipcRenderer.invoke("codex-plus:devtools"));\n'],
+    ["webview/assets/async/79584.107a308b22.js", patchComposerPicker],
+    ["webview/assets/async/899333.11d349e59b.js",
+      nativeModelPicker("let eB=(0,f.uR)(es,et),eQ=(0,f.MD)(eb,eB);", "es", "ea", "et")],
+    ["webview/assets/async/415411.d65345f8ff.js", modelSettingsCatalog("ey", "eP", "(0,x.Ym)(m)")],
+    ["webview/assets/async/688692.f45a6492e8.js", modelSettingsCatalog("eI", "eC", "(0,V.Ym)(h)")],
   ],
   pluginConfigTransforms: [
     [".vite/build/early-bootstrap.js", (source) => {

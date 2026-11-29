@@ -39,6 +39,24 @@ test("the Windows model picker adds native models to Codex's regular option list
   assert.throws(() => transform(anchor + anchor), /Windows native model list/);
 });
 
+test("the alternate Windows Codex pickers pass their model options through the same adapter", () => {
+  const pickers = [
+    ["79584.107a308b22.js", "let eG=(0,f.uR)(et,el),eJ=(0,f.MD)(ey,eG);", "et,eo", "el"],
+    ["899333.11d349e59b.js", "let eB=(0,f.uR)(es,et),eQ=(0,f.MD)(eb,eB);", "es,ea", "et"],
+  ];
+  for (const [file, anchor, lists, selected] of pickers) {
+    const entry = patch.fileTransforms.find(([name]) => name.endsWith("/" + file));
+    assert.ok(entry, file);
+    const [, transform] = entry;
+    const catalog = "let n9=eQ,te=n9?.find";
+    const input = file.startsWith("79584.") ? anchor + catalog : anchor;
+    const result = transform(input);
+    assert.ok(result.startsWith(`[${lists}]=window.CodexPlusHost.adapters.pluginModels.prepare(${lists},${selected});` + anchor));
+    if (input !== anchor) assert.match(result, /let n9=window\.CodexPlusHost\.adapters\.pluginModels\.catalog\(eQ,nR\),te=n9\?\.find/);
+    assert.throws(() => transform(input + anchor), /Windows native model list/);
+  }
+});
+
 test("the Windows request hooks map new threads and turns to native providers", () => {
   const [, transform] = patch.fileTransforms[1];
   const startAnchor = "config:I,threadSource:E,defaultFeatureOverrides:T,dynamicToolFeatureOverrides:A,personality:S,requestedHistoryMode:n";

@@ -5,6 +5,7 @@
   const providers = new Map((runtimeConfig.nativeProviders || []).map((provider) => [provider.id, provider]));
   const models = new Map((runtimeConfig.nativeModels || []).map((model) => [model.id, model]));
   const checkedProviders = new Set();
+  const modelCatalogs = new WeakMap();
 
   function modelInfo(template, model) {
     const reasoning = Array.isArray(template?.supportedReasoningEfforts) && template.supportedReasoningEfforts.length
@@ -46,22 +47,40 @@
     const optionList = Array.isArray(currentOptions) ? [...currentOptions] : [];
     for (const model of models.values()) {
       if (!providers.has(model.providerId)) continue;
-      if (modelList.some((entry) => entry?.model === model.id) ||
-          optionList.some((entry) => entry?.model?.model === model.id)) continue;
+      const existingModel = modelList.find((entry) => entry?.model === model.id);
+      const existingOption = optionList.find((entry) => entry?.model?.model === model.id);
+      if (existingModel && existingOption) continue;
       const template = optionList.find((entry) => entry?.model?.model === selectedModel)?.model
         || modelList.find((entry) => entry?.model === selectedModel)
         || optionList.find((entry) => entry?.model)?.model
         || modelList[0];
       if (!template) continue;
-      const info = modelInfo(template, model);
-      const modelIndex = modelList.findIndex((entry) => typeof entry?.model === "string");
-      modelList.splice(modelIndex < 0 ? modelList.length : modelIndex + 1, 0, info);
-      const optionIndex = optionList.findIndex((entry) => typeof entry?.model?.model === "string");
-      optionList.splice(optionIndex < 0 ? optionList.length : optionIndex + 1, 0, { model: info });
+      const info = existingModel || existingOption?.model || modelInfo(template, model);
+      if (!existingModel) {
+        const index = modelList.findIndex((entry) => typeof entry?.model === "string");
+        modelList.splice(index < 0 ? modelList.length : index + 1, 0, info);
+      }
+      if (!existingOption) {
+        const index = optionList.findIndex((entry) => typeof entry?.model?.model === "string");
+        optionList.splice(index < 0 ? optionList.length : index + 1, 0, { model: info });
+      }
     }
     const selected = models.get(selectedModel);
     if (selected) notifyProviderStatus(selected.providerId);
     return [modelList, optionList];
+  }
+
+  function catalog(currentModels, selectedModel) {
+    if (!models.size || !currentModels?.length) return currentModels;
+    return prepare(currentModels, undefined, selectedModel)[0];
+  }
+
+  function catalogData(data) {
+    if (!models.size || !data?.models?.length) return data;
+    if (!modelCatalogs.has(data)) {
+      modelCatalogs.set(data, { ...data, models: catalog(data.models) });
+    }
+    return modelCatalogs.get(data);
   }
 
   function configForModel(modelId, config) {
@@ -100,5 +119,5 @@
     void globalObject.__codexPlusOpenDevTools?.();
   }, true);
 
-  globalObject.CodexPlusHost.adapters.pluginModels = { configForModel, prepare, requestForModel };
+  globalObject.CodexPlusHost.adapters.pluginModels = { catalog, catalogData, configForModel, prepare, requestForModel };
 })();
