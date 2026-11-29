@@ -1,5 +1,6 @@
 const { codexPlusRuntimeAssets } = require("../../runtime/assets");
 const { sourceFamilyConfig } = require("../../core/app-identity");
+const { extendConnectSources } = require("../../core/runtime-plugins");
 const { replaceOnce } = require("./replace");
 const { makePatchSet } = require("./make-patch-set");
 const { validatePatchManifestConfig } = require("./manifest-validation");
@@ -77,8 +78,9 @@ function buildCodexPlusPatchSet(config) {
   const chatGptStartupAnnouncementsFile = files.chatGptStartupAnnouncements;
   const enabledPatchIds = config.enabledPatches == null ? null : new Set(config.enabledPatches);
 
-function patchTitle(text) {
-  return replaceOnce(text, oldTitle, newTitle, `${oldTitle} in ${titleFile}`);
+function patchTitle(text, context = {}) {
+  const patched = replaceOnce(text, oldTitle, newTitle, `${oldTitle} in ${titleFile}`);
+  return extendConnectSources(patched, context.runtimePluginOrigins);
 }
 
 function patchAboutDialog(text, context = {}) {

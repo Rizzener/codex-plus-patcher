@@ -6,6 +6,7 @@ const { asarIntegrityHash, patchAsar, sha256, sha256File, transformAsarBuffer } 
 const { detectSourceFamily, readBundleExecutable, sourceFamilyConfig } = require("./app-identity");
 const { readPlistValue, replacePlistString, setPlistBuddyValue } = require("./plist");
 const { codexPlusRuntimeAssets } = require("../runtime/assets");
+const { addRuntimePluginAssets } = require("./runtime-plugins");
 const { detectSourceCapabilities } = require("./source-capabilities");
 
 const ASAR_PATH_IN_BUNDLE = "Contents/Resources/app.asar";
@@ -133,11 +134,11 @@ function validateTransformOwnership(patchSet, fileTransforms) {
   }
 }
 
-function collectAssetFiles(patchSet) {
-  return [
+function collectAssetFiles(patchSet, runtimePlugins) {
+  return addRuntimePluginAssets([
     ...(patchSet.assetFiles || []),
     ...collectPatchQueue(patchSet).flatMap((patch) => patch.assetFiles || []),
-  ];
+  ], runtimePlugins);
 }
 
 function mergeRuntimeConfig(patchSet, runtimeConfig = {}) {
@@ -184,10 +185,11 @@ function getPatcherGitSha({ cwd = path.resolve(__dirname, "../.."), execFileSync
   }
 }
 
-function buildPatchContext(patchSet, patchQueue, operations = {}) {
+function buildPatchContext(patchSet, patchQueue, operations = {}, runtimePlugins = []) {
   const readPatcherGitSha = operations.getPatcherGitSha || (() => getPatcherGitSha());
   const sourceFamily = patchSet.sourceFamily || "codex";
   const familyConfig = sourceFamilyConfig(sourceFamily);
+  const runtimePluginOrigins = [...new Set(runtimePlugins.flatMap(({ connectOrigins }) => connectOrigins || []))];
   return {
     patcherRepoUrl: PATCHER_REPO_URL,
     patcherGitSha: readPatcherGitSha(),
@@ -205,6 +207,7 @@ function buildPatchContext(patchSet, patchQueue, operations = {}) {
       sourceFamily,
     },
     appliedPatches: patchQueue.map((patch) => patch.id),
+    ...(runtimePluginOrigins.length ? { runtimePluginOrigins } : {}),
   };
 }
 
@@ -220,7 +223,7 @@ function checkJavaScriptSyntax(source, filePath, operations = {}) {
   }
 }
 
-function preflightPatchSet({ sourceApp, identity, patchSet, operations = {}, runtimeConfig = {} }) {
+function preflightPatchSet({ sourceApp, identity, patchSet, operations = {}, runtimeConfig = {}, runtimePlugins }) {
   const selected = selectPatch([patchSet], identity);
   const expectedFamily = selected.sourceFamily || selected.runtimeConfig?.sourceFamily || "codex";
   const actualFamily = identity.sourceFamily || "codex";
@@ -231,7 +234,7 @@ function preflightPatchSet({ sourceApp, identity, patchSet, operations = {}, run
   const effectivePatchSet = mergeRuntimeConfig(selected, runtimeConfig);
   const patchQueue = collectPatchQueue(effectivePatchSet);
   const fileTransforms = collectFileTransforms(effectivePatchSet);
-  const assetFiles = collectAssetFiles(effectivePatchSet);
+  const assetFiles = collectAssetFiles(effectivePatchSet, runtimePlugins);
   validateTransformOwnership(effectivePatchSet, fileTransforms);
 
   const readSourceAsar = operations.readSourceAsar || ((appPath) =>
@@ -248,7 +251,7 @@ function preflightPatchSet({ sourceApp, identity, patchSet, operations = {}, run
     operations: { readSourceAsar: () => sourceAsar },
   });
 
-  const patchContext = buildPatchContext(effectivePatchSet, patchQueue, operations);
+  const patchContext = buildPatchContext(effectivePatchSet, patchQueue, operations, runtimePlugins);
   const transformed = transformAsarBuffer(sourceAsar, fileTransforms, {
     ...patchContext,
     sourceIdentity: { ...identity, sourceFamily: actualFamily },
@@ -304,6 +307,7 @@ async function applyPatchSet({
   progressTotal = 6,
   operations = {},
   runtimeConfig = {},
+  runtimePlugins,
 }) {
   const fsImpl = operations.fs || fs;
   const runCommand = operations.run || run;
@@ -314,7 +318,7 @@ async function applyPatchSet({
   const effectivePatchSet = mergeRuntimeConfig(patchSet, runtimeConfig);
   const patchQueue = collectPatchQueue(effectivePatchSet);
   const fileTransforms = collectFileTransforms(effectivePatchSet);
-  const assetFiles = collectAssetFiles(effectivePatchSet);
+  const assetFiles = collectAssetFiles(effectivePatchSet, runtimePlugins);
   validateTransformOwnership(effectivePatchSet, fileTransforms);
   if (dryRun) {
     return {
@@ -338,7 +342,7 @@ async function applyPatchSet({
   );
 
   const targetAsar = path.join(targetApp, ASAR_PATH_IN_BUNDLE);
-  const patchContext = buildPatchContext(effectivePatchSet, patchQueue, operations);
+  const patchContext = buildPatchContext(effectivePatchSet, patchQueue, operations, runtimePlugins);
   const patchedAsarSha = await withProgress(progress, progressOffset + 3, progressTotal, "Patch app.asar", () =>
     patchAsarFile(targetAsar, fileTransforms, { ...patchContext, assetFiles }),
   );
@@ -373,7 +377,7 @@ async function applyPatchSet({
   };
 }
 
-async function patchCodexApp({ sourceApp, targetApp, patchSets, dryRun = false, progress, operations, runtimeConfig, sourceCapabilities }) {
+async function patchCodexApp({ sourceApp, targetApp, patchSets, dryRun = false, progress, operations, runtimeConfig, runtimePlugins, sourceCapabilities }) {
   const applyProgress = dryRun ? undefined : progress;
   const identity = await withProgress(applyProgress, 1, 8, "Inspect source app", () => getAppIdentity(sourceApp));
   const patchSet = await withProgress(applyProgress, 2, 8, "Select patch set", () => selectPatch(patchSets, identity));
@@ -401,6 +405,7 @@ async function patchCodexApp({ sourceApp, targetApp, patchSets, dryRun = false, 
     progressTotal: 8,
     operations,
     runtimeConfig,
+    runtimePlugins,
   });
   return { ...result, capabilities };
 }

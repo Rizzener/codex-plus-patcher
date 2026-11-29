@@ -6670,6 +6670,7 @@ async function runAudit(args, {
             runtimePluginsDisabled: args.disabledRuntimePlugins,
           } : undefined,
           sourceCapabilities: args.sourceCapabilities,
+          runtimePlugins: args.runtimePlugins,
         }),
       );
     }
@@ -6807,6 +6808,20 @@ async function runAudit(args, {
         "Seeding fixture browser state",
         "Seeded fixture browser state",
         () => seedFixtureBrowserState(cdp, fixtureResult),
+      );
+    }
+    if (!args.manual && args.runtimePlugins?.length) {
+      const ids = args.runtimePlugins.map(({ id }) => id);
+      await withAuditProgress(
+        progress,
+        "Checking external plugin startup",
+        "External plugins started",
+        async () => {
+          const missing = await cdp.evaluate(`${JSON.stringify(ids)}.filter(
+            id => !window.__CodexPlusRuntime?.core.startedPlugins.has(id)
+          )`);
+          if (missing.length) throw new Error(`External plugins failed to start: ${missing.join(", ")}`);
+        },
       );
     }
     if (args.manual) {

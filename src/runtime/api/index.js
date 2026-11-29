@@ -65,7 +65,13 @@
   core.plugins.list = () => Array.from(core.plugins.values());
 
   const CodexPlus = {
+    pluginApiVersion: 1,
     config: globalObject.__CodexPlusRuntimeConfig || {},
+    pluginConfig: {
+      async get(pluginId, key) {
+        return (await globalObject.__codexPlusPluginConfig?.(pluginId, key)) ?? null;
+      },
+    },
     definePlugin,
     registerPlugin,
     startPlugin,

@@ -8,6 +8,7 @@ const browserRuntimeFiles = [
   "api/diagnostics.js",
   "api/modules.js",
   "api/settings.js",
+  "api/models.js",
   "api/patches.js",
   "api/commands.js",
   "api/styles.js",
@@ -174,7 +175,21 @@ function browserRuntimeFilesForConfig(config = {}) {
 }
 
 function browserRuntimeManifest(config = {}) {
-  return `window.__CodexPlusRuntimeConfig=${JSON.stringify(config)};window.__CodexPlusRuntimeFiles=${JSON.stringify(browserRuntimeFilesForConfig(config))};window.__CodexPlusLoadRuntimeFiles?.(window.__CodexPlusRuntimeFiles);\n`;
+  return runtimeManifest(config, browserRuntimeFilesForConfig(config));
+}
+
+function runtimeManifest(config, files) {
+  return `window.__CodexPlusRuntimeConfig=${JSON.stringify(config)};window.__CodexPlusRuntimeFiles=${JSON.stringify(files)};window.__CodexPlusLoadRuntimeFiles?.(window.__CodexPlusRuntimeFiles);\n`;
+}
+
+function windowsRuntimeAssets(config) {
+  const root = "webview/assets/codex-plus/";
+  const files = ["api/index.js", "api/diagnostics.js", "api/settings.js", "api/patches.js",
+    "api/commands.js", "api/styles.js", "api/models.js", "host/windowsModels.js"];
+  return [
+    [root + "runtime-manifest.js", runtimeManifest(config, files)],
+    ...["runtime.js", ...files].map((file) => [root + file, fs.readFileSync(runtimeAssetPath(file), "utf8")]),
+  ];
 }
 
 function codexPlusRuntimeAssets(config = {}) {
@@ -203,4 +218,5 @@ module.exports = {
   fzfRuntimeAssetPath,
   runtimeFiles,
   unicode11RuntimeAssetPath,
+  windowsRuntimeAssets,
 };

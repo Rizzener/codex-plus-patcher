@@ -65,6 +65,35 @@ The original authors and upstream suppliers are under no obligation to provide s
 
 ## Usage
 
+### Windows
+
+The Windows x64 port supports Microsoft Store Codex app version
+`26.1117.41037`, build `29803`. It includes the external renderer plugin
+runtime, including the model and provider APIs. In a new Codex chat, registered
+models appear in the full model list under **Plugin models**. Select a
+plugin model and send text with the normal composer. Plugin conversations stay
+in the current window for the active selection. The native history, attachments,
+and coding tools are outside this plugin chat flow.
+
+From the repository directory, run in PowerShell:
+
+```powershell
+node src/cli.js apply --load-plugin .\my-plugin\plugin.json
+node src/cli.js launch-dev
+```
+
+Omit `--load-plugin` to build the copy without an external plugin. The default
+source is the installed Microsoft Store app. The default output directory is
+`work/Codex Plus-win32`. For a second build, give `apply` a fresh
+`--target` directory and pass the same target to `launch-dev`.
+
+Use `launch-dev` to open the copy with its own Electron profile and
+`CODEX_HOME`, stored in the target's `.codex-plus-profile` directory by
+default. Set `--remote-debugging-port` during plugin development to inspect
+`app://-/index.html`. The Windows app runs as a workspace-local copy.
+
+### macOS
+
 Install the CLI:
 
 ```bash
@@ -96,6 +125,15 @@ Validate the installed Codex version without copying or signing:
 ```bash
 codex-plus-patcher apply --dry-run
 ```
+
+Bundle a local plugin into a supported desktop build:
+
+```bash
+codex-plus-patcher apply --load-plugin ./my-plugin/plugin.json --target "./work/Codex Plus.app"
+```
+
+See [Runtime Plugin Support](docs/plugin-support.md) for the manifest format and
+the model and provider APIs.
 
 Apply a local development patch queue:
 

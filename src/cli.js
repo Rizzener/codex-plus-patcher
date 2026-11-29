@@ -27,6 +27,8 @@ const {
 } = require("./core/dev-mode");
 const { patchCodexApp } = require("./core/patch-engine");
 const { resolveReleasePatchDirectory } = require("./core/release");
+const { loadRuntimePlugins } = require("./core/runtime-plugins");
+const { DEFAULT_WINDOWS_TARGET, applyWindowsApp, defaultWindowsSource, launchWindowsApp } = require("./core/windows-app");
 const { patchSets: builtInPatchSets } = require("./patches");
 
 function expandPath(input) {
@@ -58,6 +60,7 @@ function parseArgs(argv) {
     includeNativeOpenProbes: false,
     auditPlugins: [],
     disabledRuntimePlugins: [],
+    runtimePluginManifests: [],
     noProgress: false,
     visualContract: true,
     artifactDir: null,
@@ -72,7 +75,6 @@ function parseArgs(argv) {
     args.remoteDebuggingPort = DEFAULT_AUDIT_PORT;
     args.devInstanceId = "audit";
   }
-  let targetExplicit = false;
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
     const next = () => {
@@ -82,18 +84,25 @@ function parseArgs(argv) {
     };
     if (arg === "--source") {
       args.source = path.resolve(expandPath(next()));
-      if (!targetExplicit && args.command !== "audit-plugins") args.target = defaultTargetForSource(args.source);
+      args.sourceExplicit = true;
+      if (!args.targetExplicit && args.command !== "audit-plugins") args.target = defaultTargetForSource(args.source);
     }
     else if (arg === "--target") {
       args.target = path.resolve(expandPath(next()));
-      targetExplicit = true;
+      args.targetExplicit = true;
     }
     else if (arg === "--source-home") {
       args.sourceHome = path.resolve(expandPath(next()));
       if (args.command === "audit-plugins") args.useLiveSourceHome = true;
     }
-    else if (arg === "--dev-home") args.devHome = path.resolve(expandPath(next()));
-    else if (arg === "--electron-user-data") args.electronUserDataPath = path.resolve(expandPath(next()));
+    else if (arg === "--dev-home") {
+      args.devHome = path.resolve(expandPath(next()));
+      args.devHomeExplicit = true;
+    }
+    else if (arg === "--electron-user-data") {
+      args.electronUserDataPath = path.resolve(expandPath(next()));
+      args.electronUserDataExplicit = true;
+    }
     else if (arg === "--dev-instance-id") args.devInstanceId = next();
     else if (arg === "--remote-debugging-port" || arg === "--port") {
       const value = next();
@@ -104,6 +113,7 @@ function parseArgs(argv) {
     else if (arg === "--contains") args.contains = next();
     else if (arg === "--mode") args.mode = next();
     else if (arg === "--patch-dir") args.patchDir = path.resolve(expandPath(next()));
+    else if (arg === "--load-plugin") args.runtimePluginManifests.push(path.resolve(expandPath(next())));
     else if (arg === "--github-repo") args.githubRepo = next();
     else if (arg === "--release-tag") args.releaseTag = next();
     else if (arg === "--release-asset") args.releaseAsset = next();
@@ -137,6 +147,10 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") args.command = "help";
     else throw new Error(`Unknown argument: ${arg}`);
   }
+  if (args.runtimePluginManifests.length && args.command !== "help" &&
+      !(args.command === "apply" || (args.command === "audit-plugins" && args.apply))) {
+    throw new Error("--load-plugin requires apply or audit-plugins with patch application enabled");
+  }
   return args;
 }
 
@@ -152,8 +166,10 @@ function helpText() {
   codex-plus-patcher asar-cat --asar <path> --file <asar-path> [--json]
 
 Options:
-  --source <path>          Source ChatGPT.app or Codex.app. Default: /Applications/ChatGPT.app when present, otherwise /Applications/Codex.app
-  --target <path>          Target patched app. Default: ~/Applications/ChatGPT Plus.app or ~/Applications/Codex Plus.app by source family
+  --source <path>          Source .app on macOS or directory containing ChatGPT.exe on Windows
+                           Default: installed ChatGPT/Codex on macOS, Microsoft Store Codex on Windows
+  --target <path>          Target patched app. Default: ~/Applications/<app> Plus.app on macOS,
+                           ./work/Codex Plus-win32 on Windows
   --source-home <path>     Original Codex home for dev-sync, or live-state audit debugging. Default: ~/.codex
   --dev-home <path>        Isolated CODEX_HOME for dev mode. Default: ./work/codex-plus-dev-home
   --electron-user-data <path>
@@ -166,6 +182,7 @@ Options:
   --contains <text>        Filter asar-list paths by substring
   --mode <builtin|dev|release>
   --patch-dir <path>       Dev mode patch directory containing index.js
+  --load-plugin <path>     Bundle a trusted local plugin manifest (repeatable)
   --github-repo <owner/repo>
   --release-tag <tag>      Release mode tag. Default: latest
   --release-asset <name>   Release mode asset. Default: codex-plus-patches.tgz
@@ -444,6 +461,16 @@ async function main() {
     return;
   }
   if (args.command === "launch-dev") {
+    if (process.platform === "win32") {
+      const result = await launchWindowsApp({
+        targetApp: args.targetExplicit ? args.target : DEFAULT_WINDOWS_TARGET,
+        devHome: args.devHomeExplicit ? args.devHome : undefined,
+        electronUserDataPath: args.electronUserDataExplicit ? args.electronUserDataPath : undefined,
+        remoteDebuggingPort: args.remoteDebuggingPort,
+      });
+      process.stdout.write(args.json ? `${JSON.stringify(result, null, 2)}\n` : `Started ${result.command} (PID ${result.pid})\n`);
+      return;
+    }
     const result = launchDevApp({
       targetApp: args.target,
       devHome: args.devHome,
@@ -455,6 +482,7 @@ async function main() {
     return;
   }
   if (args.command === "audit-plugins") {
+    args.runtimePlugins = loadRuntimePlugins(args.runtimePluginManifests);
     const progress = args.jsonl ? createJsonlProgress() : await createAuditProgress(args);
     const result = await runAudit(args, { progress });
     writeAuditOutput(result, args);
@@ -463,6 +491,19 @@ async function main() {
   }
   if (args.command !== "apply") throw new Error(`Unknown command: ${args.command}`);
 
+  const runtimePlugins = loadRuntimePlugins(args.runtimePluginManifests);
+  if (process.platform === "win32") {
+    if (args.mode !== "builtin") throw new Error("Windows uses the built-in exact-version patch set");
+    const result = applyWindowsApp({
+      sourceApp: args.sourceExplicit ? args.source : defaultWindowsSource(),
+      targetApp: args.targetExplicit ? args.target : DEFAULT_WINDOWS_TARGET,
+      dryRun: args.dryRun,
+      runtimePlugins,
+    });
+    process.stdout.write(args.json ? `${JSON.stringify(result, null, 2)}\n` :
+      `${args.dryRun ? "Selected " + result.patchSet : "Created " + result.targetApp}\n`);
+    return;
+  }
   const patchSets = await loadPatchSets(args);
   const progress = await createApplyProgress(args);
   let result;
@@ -473,6 +514,7 @@ async function main() {
       patchSets,
       dryRun: args.dryRun,
       progress,
+      runtimePlugins,
     });
   } catch (error) {
     if (progress) progress.fail();
