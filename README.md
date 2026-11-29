@@ -67,6 +67,16 @@ The original authors and upstream suppliers are under no obligation to provide s
 
 ### Windows
 
+To build the standalone Windows launcher from a development checkout, run
+`npm run build:windows-exe`. The executable is written to
+`work/codex-plus-patcher.exe`. On launch it discovers plugins in
+`%USERPROFILE%\.codex\patches`, updates the `Codex Plus-win32` directory
+beside the executable, and starts Codex with `%USERPROFILE%\.codex` and
+`%APPDATA%\Codex` as its profiles. Run with `--dry-run` to inspect the
+selected version and paths. Close existing Codex instances before launching
+the copy because they share those profiles.
+Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
+
 The Windows x64 port supports Microsoft Store Codex app version
 `26.1117.41037`, build `29803`. It includes the external renderer plugin
 runtime, including the model and provider APIs. In a new Codex chat, registered

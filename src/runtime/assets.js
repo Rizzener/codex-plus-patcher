@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const runtimeRoot = __dirname;
+const runtimeRoot = globalThis.__codexPlusRuntimeRoot || __dirname;
 const browserRuntimeFiles = [
   "api/index.js",
   "api/hostAdapters.js",
@@ -185,7 +185,7 @@ function runtimeManifest(config, files) {
 function windowsRuntimeAssets(config) {
   const root = "webview/assets/codex-plus/";
   const files = ["api/index.js", "api/diagnostics.js", "api/settings.js", "api/patches.js",
-    "api/commands.js", "api/styles.js", "api/models.js", "host/windowsModels.js"];
+    "api/commands.js", "api/styles.js", "api/models.js", "api/notifications.js", "host/windowsModels.js"];
   return [
     [root + "runtime-manifest.js", runtimeManifest(config, files)],
     ...["runtime.js", ...files].map((file) => [root + file, fs.readFileSync(runtimeAssetPath(file), "utf8")]),
@@ -219,4 +219,5 @@ module.exports = {
   runtimeFiles,
   unicode11RuntimeAssetPath,
   windowsRuntimeAssets,
+  runtimeRoot,
 };

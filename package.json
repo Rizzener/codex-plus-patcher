@@ -20,6 +20,7 @@
     "LICENSE"
   ],
   "scripts": {
+    "build:windows-exe": "node scripts/build-windows-exe.js",
     "test": "node --test tests/*.test.js",
     "check": "node scripts/check-syntax.js",
     "check:package": "node scripts/check-package-contents.js",

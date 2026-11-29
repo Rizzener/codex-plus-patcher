@@ -15,6 +15,11 @@ and file-tab APIs, see [Host Plugin APIs](host-plugin-apis.md).
 
 ## Local Plugins
 
+On the supported Windows build, plugins can show a native Codex notification
+with `CodexPlus.notifications.show("Message", { type: "danger" })`. Supported
+types are `info`, `warning`, `danger`, and `success`. The method throws
+when the host notification service is unavailable.
+
 On Windows, `apply` discovers manifests at `plugins/<plugin-id>/plugin.json`
 by default and updates the same Codex copy while preserving its profile.
 `--plugins-dir` selects a different collection. Move a plugin out of the

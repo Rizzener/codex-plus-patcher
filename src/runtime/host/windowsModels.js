@@ -183,8 +183,23 @@
     } catch (error) {
       reply.textContent = body;
       if (controller.signal.aborted) status.textContent = labels.stopped;
-      else if (error?.code === "PLUGIN_CONFIG_MISSING") status.textContent = labels.configMissing;
-      else if (error?.code === "PLUGIN_AUTH_REJECTED") status.textContent = labels.authRejected;
+      else if (error?.code === "PLUGIN_CONFIG_MISSING" || error?.code === "PLUGIN_AUTH_REJECTED") {
+        const text = error.code === "PLUGIN_CONFIG_MISSING" ? labels.configMissing : labels.authRejected;
+        try {
+          api.notifications.show(text, { type: "danger" });
+          status.remove();
+          reply.parentElement.remove();
+          const last = active.panel.querySelector("article:last-of-type");
+          last?.remove();
+          if (!active.messages.length) active.panel.hidden = true;
+          if (!editor.textContent.trim()) {
+            editor.focus();
+            document.execCommand("insertText", false, user.content);
+          }
+        } catch {
+          status.textContent = text;
+        }
+      }
       else status.textContent = labels.failed;
     } finally {
       stop.remove();
@@ -204,6 +219,13 @@
     void submit(active);
   }
 
+  document.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (event.repeat || (key !== "f12" && !(key === "i" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void window.__codexPlusOpenDevTools?.();
+  }, true);
   document.addEventListener("keydown", handleSubmit, true);
   document.addEventListener("click", (event) => {
     if (event.target.closest?.(`[data-model-picker-view] [role="menuitemradio"]:not([${optionMarker}])`)) reset();

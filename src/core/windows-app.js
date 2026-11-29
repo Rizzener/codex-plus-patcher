@@ -4,7 +4,7 @@ const { execFileSync, spawn } = require("node:child_process");
 
 const { asarIntegrityHash, readAsar, sha256, transformAsarBuffer } = require("./asar");
 const { addRuntimePluginAssets } = require("./runtime-plugins");
-const { windowsRuntimeAssets } = require("../runtime/assets");
+const { windowsRuntimeAssets, runtimeRoot } = require("../runtime/assets");
 const patch = require("../patches/windows/26.1117.41037-29803");
 
 const executableName = "ChatGPT.exe";
@@ -132,11 +132,13 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const config = { sourceFamily: "codex", platform: "win32", patchSetId: patch.id,
     codexVersion: identity.version, bundleVersion: identity.bundleVersion };
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
+  assetFiles.push([".vite/build/codex-plus-devtools.cjs",
+    fs.readFileSync(path.join(runtimeRoot, "host/windowsDevtools.cjs"), "utf8")]);
   const configPlugins = runtimePlugins.filter(({ configKeys }) => configKeys?.length)
     .map(({ id, configKeys, configPath }) => ({ id, configKeys, configPath }));
   if (configPlugins.length) {
     assetFiles.push(
-      [".vite/build/codex-plus-plugin-config.cjs", fs.readFileSync(path.join(__dirname, "../runtime/host/pluginConfig.cjs"), "utf8")],
+      [".vite/build/codex-plus-plugin-config.cjs", fs.readFileSync(path.join(runtimeRoot, "host/pluginConfig.cjs"), "utf8")],
       [".vite/build/codex-plus-plugin-config.json", JSON.stringify(configPlugins)],
     );
   }
