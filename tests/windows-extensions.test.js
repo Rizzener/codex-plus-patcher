@@ -88,6 +88,31 @@ test("the Windows native model adapter reuses Codex options and routes only regi
   assert.equal(restoredWithMixedProviderState.config.model_provider, "openai");
 });
 
+test("plugin model selection stays local and stock selection still uses Codex settings", async () => {
+  const code = fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsModels.js"), "utf8");
+  const window = {
+    CodexPlusHost: { adapters: {} },
+    __CodexPlusRuntimeConfig: {
+      nativeProviders: [{ id: "test-provider" }],
+      nativeModels: [{ id: "plugin-model", title: "Plugin Model", providerId: "test-provider" }],
+    },
+  };
+  vm.runInNewContext(code, { window, document: { addEventListener() {} } });
+  const adapter = window.CodexPlusHost.adapters.pluginModels;
+  const react = { useSyncExternalStore: (_, snapshot) => snapshot(), useMemo: (create) => create() };
+  const stock = { model: "gpt-example", reasoningEffort: "medium" };
+  const calls = [];
+  const select = (...args) => calls.push(args);
+  const settings = (thread = null) => adapter.useSelection(react, stock, select, "local", thread);
+  await settings()[1]("plugin-model", "low");
+  assert.equal(settings()[0].model, "plugin-model");
+  assert.equal(settings("another-thread")[0].model, stock.model);
+  assert.deepEqual(calls, []);
+  settings()[1](stock.model, "medium");
+  assert.equal(settings()[0], stock);
+  assert.deepEqual(calls, [[stock.model, "medium", undefined]]);
+});
+
 test("selecting a native model shows a Codex notification when its .env key is missing", async () => {
   const code = fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsModels.js"), "utf8");
   const notifications = [];

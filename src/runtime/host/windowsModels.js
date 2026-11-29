@@ -6,6 +6,51 @@
   const models = new Map((runtimeConfig.nativeModels || []).map((model) => [model.id, model]));
   const checkedProviders = new Set();
   const modelCatalogs = new WeakMap();
+  const selections = new Map();
+  const selectionListeners = new Set();
+  const isPluginModel = (model) => models.has(model);
+
+  function subscribeSelection(listener) {
+    selectionListeners.add(listener);
+    return () => selectionListeners.delete(listener);
+  }
+
+  function selectionKey(hostId, conversationId) {
+    return JSON.stringify([hostId || "local", conversationId ?? null]);
+  }
+
+  function selectLocal(hostId, conversationId, model, reasoningEffort) {
+    const native = models.get(model);
+    const key = selectionKey(hostId, conversationId);
+    if (!native) {
+      if (selections.delete(key)) for (const listener of selectionListeners) listener();
+      return false;
+    }
+    selections.set(key, { model, reasoningEffort });
+    notifyProviderStatus(native.providerId);
+    for (const listener of selectionListeners) listener();
+    return true;
+  }
+
+  function useSelection(react, settings, select, hostId, conversationId) {
+    const key = selectionKey(hostId, conversationId);
+    const snapshot = () => selections.get(key);
+    const selected = react.useSyncExternalStore(subscribeSelection, snapshot, snapshot);
+    return react.useMemo(() => [
+      selected ? { ...settings, ...selected } : settings,
+      (model, reasoningEffort, options) => {
+        if (selectLocal(hostId, conversationId, model, reasoningEffort)) return Promise.resolve(true);
+        return select(model, reasoningEffort, options);
+      },
+    ], [key, selected, select, settings]);
+  }
+
+  function useModelSettings(react, settings, hostId, conversationId) {
+    const key = selectionKey(hostId, conversationId);
+    const snapshot = () => selections.get(key);
+    const selected = react.useSyncExternalStore(subscribeSelection, snapshot, snapshot);
+    return react.useMemo(() => selected ? { ...settings, ...selected } : settings, [settings, selected]);
+  }
 
   function modelInfo(template, model) {
     const reasoning = Array.isArray(template?.supportedReasoningEfforts) && template.supportedReasoningEfforts.length
@@ -119,5 +164,5 @@
     void globalObject.__codexPlusOpenDevTools?.();
   }, true);
 
-  globalObject.CodexPlusHost.adapters.pluginModels = { catalog, catalogData, configForModel, prepare, requestForModel };
+  globalObject.CodexPlusHost.adapters.pluginModels = { catalog, catalogData, configForModel, isPluginModel, prepare, requestForModel, selectLocal, useModelSettings, useSelection };
 })();

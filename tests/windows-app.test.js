@@ -48,7 +48,8 @@ test("the alternate Windows Codex pickers pass their model options through the s
     const entry = patch.fileTransforms.find(([name]) => name.endsWith("/" + file));
     assert.ok(entry, file);
     const [, transform] = entry;
-    const catalog = "let n9=eQ,te=n9?.find";
+    const catalog = "let n9=eQ,te=n9?.find;let nJ=(0,ek.O)(M),nH=nJ?.selectedModelId??nz.model;" +
+      "return nJ?.isAeon?nJ.selectModelAndReasoningEffort(op(e),l,t):n$(op(e),l,t,n)";
     const input = file.startsWith("79584.") ? anchor + catalog : anchor;
     const result = transform(input);
     assert.ok(result.startsWith(`[${lists}]=window.CodexPlusHost.adapters.pluginModels.prepare(${lists},${selected});` + anchor));

@@ -7,9 +7,18 @@ const runtime = '<script src="./assets/codex-plus/runtime.js"></script>';
 const composerPicker = nativeModelPicker("let eG=(0,f.uR)(et,el),eJ=(0,f.MD)(ey,eG);", "et", "eo", "el");
 
 function patchComposerPicker(source) {
-  return replaceOnce(composerPicker(source), "let n9=eQ,te=n9?.find",
+  const catalog = replaceOnce(composerPicker(source), "let n9=eQ,te=n9?.find",
     "let n9=window.CodexPlusHost.adapters.pluginModels.catalog(eQ,nR),te=n9?.find",
     "Windows composer model catalog");
+  const settings = replaceOnce(catalog, "let nJ=(0,ek.O)(M),nH=",
+    "nz=window.CodexPlusHost.adapters.pluginModels.useModelSettings(p,nz,nA,l6);let nJ=(0,ek.O)(M),nH=",
+    "Windows composer subscribes to plugin model selection");
+  const selected = replaceOnce(settings, "nH=nJ?.selectedModelId??nz.model",
+    "nH=window.CodexPlusHost.adapters.pluginModels.isPluginModel(nz.model)?nz.model:nJ?.selectedModelId??nz.model",
+    "Windows composer selected model");
+  return replaceOnce(selected, "return nJ?.isAeon?nJ.selectModelAndReasoningEffort(op(e),l,t):n$(op(e),l,t,n)",
+    "if(window.CodexPlusHost.adapters.pluginModels.selectLocal(nA,l6,e,l))return t(),Promise.resolve(!0);return nJ?.isAeon&&!window.CodexPlusHost.adapters.pluginModels.isPluginModel(nz.model)?nJ.selectModelAndReasoningEffort(op(e),l,t):n$(op(e),l,t,n)",
+    "Windows composer selects a plugin model locally");
 }
 
 function nativeModelPicker(anchor, models, options, selectedModel) {
@@ -19,11 +28,13 @@ function nativeModelPicker(anchor, models, options, selectedModel) {
     "Windows native model list");
 }
 
-function modelSettingsCatalog(data, loading, query) {
+function modelSettingsCatalog(data, loading, query, selectionAnchor, settings, setter) {
   const anchor = `let{data:${data},isLoading:${loading}}=${query}`;
-  return (source) => replaceOnce(source, anchor,
+  return (source) => replaceOnce(replaceOnce(source, anchor,
     `let{data:CPXCatalog,isLoading:${loading}}=${query},${data}=window.CodexPlusHost.adapters.pluginModels.catalogData(CPXCatalog)`,
-    "Windows model settings catalog");
+    "Windows model settings catalog"), selectionAnchor,
+    `let [CPXSettings,${setter}]=window.CodexPlusHost.adapters.pluginModels.useSelection(i,${settings},${selectionAnchor.split("=")[1].slice(0, -1)},ec,e);${settings}=CPXSettings;`,
+    "Windows local plugin model selection");
 }
 
 function patchNativeProviderRequests(source) {
@@ -63,8 +74,8 @@ module.exports = {
     ["webview/assets/async/79584.107a308b22.js", patchComposerPicker],
     ["webview/assets/async/899333.11d349e59b.js",
       nativeModelPicker("let eB=(0,f.uR)(es,et),eQ=(0,f.MD)(eb,eB);", "es", "ea", "et")],
-    ["webview/assets/async/415411.d65345f8ff.js", modelSettingsCatalog("ey", "eP", "(0,x.Ym)(m)")],
-    ["webview/assets/async/688692.f45a6492e8.js", modelSettingsCatalog("eI", "eC", "(0,V.Ym)(h)")],
+    ["webview/assets/async/415411.d65345f8ff.js", modelSettingsCatalog("ey", "eP", "(0,x.Ym)(m)", "let e$=Q;", "ez", "e$")],
+    ["webview/assets/async/688692.f45a6492e8.js", modelSettingsCatalog("eI", "eC", "(0,V.Ym)(h)", "let eJ=q;", "eF", "eJ")],
   ],
   pluginConfigTransforms: [
     [".vite/build/early-bootstrap.js", (source) => {
