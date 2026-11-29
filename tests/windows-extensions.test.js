@@ -39,8 +39,75 @@ test("Windows shortcuts toggle DevTools only in app windows", () => {
   assert.equal(prevented, 2);
 });
 
+test("the Windows native model adapter reuses Codex options and routes only registered ids", () => {
+  const code = fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsModels.js"), "utf8");
+  const selectedModel = {
+    model: "gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }],
+  };
+  const window = {
+    CodexPlus: { notifications: { show() {} } },
+    CodexPlusHost: { adapters: {} },
+    __CodexPlusRuntimeConfig: {
+      nativeProviders: [{ id: "omniroute-free-auto" }],
+      nativeModels: [{ id: "free-auto", title: "Free Auto", providerId: "omniroute-free-auto" }],
+    },
+    __codexPlusPluginConfigStatus: async () => ({ ready: true }),
+  };
+  const document = { addEventListener() {}, documentElement: { lang: "en" } };
+  vm.runInNewContext(code, { window, document });
+  const adapter = window.CodexPlusHost.adapters.pluginModels;
+  const [models, options] = adapter.prepare([selectedModel], [{ model: selectedModel }], selectedModel.model);
+  assert.equal(models.at(-1).model, "free-auto");
+  assert.equal(models.at(-1).displayName, "Free Auto");
+  assert.equal(options.at(-1).model, models.at(-1));
+  assert.equal(adapter.configForModel("free-auto", { model_reasoning_effort: "medium" }).model_provider,
+    "omniroute-free-auto");
+  const routed = adapter.requestForModel({ model: "free-auto", modelProvider: "openai" });
+  assert.equal(routed.modelProvider, "omniroute-free-auto");
+  assert.equal(routed.config.model_provider, "omniroute-free-auto");
+  const restored = adapter.requestForModel({
+    model: "gpt-6.2-sol",
+    modelProvider: "omniroute-free-auto",
+    config: { model_provider: "omniroute-free-auto" },
+  });
+  assert.equal(restored.modelProvider, "openai");
+  assert.equal(restored.config.model_provider, "openai");
+  const restoredWithMixedProviderState = adapter.requestForModel({
+    model: "gpt-6.2-sol",
+    modelProvider: "openai",
+    config: { model_provider: "omniroute-free-auto" },
+  });
+  assert.equal(restoredWithMixedProviderState.modelProvider, "openai");
+  assert.equal(restoredWithMixedProviderState.config.model_provider, "openai");
+});
+
+test("selecting a native model shows a Codex notification when its .env key is missing", async () => {
+  const code = fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsModels.js"), "utf8");
+  const notifications = [];
+  const model = { model: "gpt-6.2-sol", displayName: "GPT-6.2 Sol" };
+  const window = {
+    CodexPlus: { notifications: { show(message, options) { notifications.push({ message, options }); } } },
+    CodexPlusHost: { adapters: {} },
+    __CodexPlusRuntimeConfig: {
+      nativeProviders: [{ id: "omniroute-free-auto" }],
+      nativeModels: [{ id: "free-auto", title: "Free Auto", providerId: "omniroute-free-auto" }],
+    },
+    __codexPlusPluginConfigStatus: async () => ({ ready: false, reason: "missing-key" }),
+  };
+  const document = { addEventListener() {}, documentElement: { lang: "ru" } };
+  vm.runInNewContext(code, { window, document });
+  window.CodexPlusHost.adapters.pluginModels.prepare([model], [{ model }], "free-auto");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0].message, /\.env/);
+  assert.equal(notifications[0].options.type, "danger");
+});
+
 test("Windows notification hook matches exactly one native composer anchor", () => {
-  const [, transform] = patch.fileTransforms[1];
+  const [, transform] = patch.fileTransforms[2];
   const input = 'var e_=n("i5AJ");nw=(0,i.gh)(Q.PR),nb=';
   assert.match(transform(input), /notifications\.bind\(nw\.get\(CPXNT\.Id\)\)/);
   assert.throws(() => transform("other"), /Windows notification module/);
@@ -48,7 +115,7 @@ test("Windows notification hook matches exactly one native composer anchor", () 
 });
 
 test("Windows DevTools preferences fail closed when the expected anchors change", () => {
-  const [, transform] = patch.fileTransforms[3];
+  const [, transform] = patch.fileTransforms[4];
   const anchor = "devTools:this.options.allowDevtools";
   assert.equal(transform(anchor + ";" + anchor), "devTools:!0;devTools:!0");
   assert.throws(() => transform(anchor), /Unexpected Windows DevTools preference anchors/);

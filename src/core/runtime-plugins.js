@@ -33,12 +33,58 @@ function validateConnectOrigins(origins) {
   }))];
 }
 
+function validateNativeProvider(pluginId, descriptor, configKeys) {
+  if (descriptor == null) return { provider: null, models: [] };
+  if (typeof descriptor !== "object" || Array.isArray(descriptor)) {
+    throw new Error("nativeProvider must be an object");
+  }
+  const { name, baseUrl, envKey, models } = descriptor;
+  if (typeof name !== "string" || !name.trim()) throw new Error("nativeProvider.name must be a non-empty string");
+  const url = typeof baseUrl === "string" && URL.canParse(baseUrl) ? new URL(baseUrl) : null;
+  if (!url || url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      !url.pathname.replace(/\/+$/, "").endsWith("/v1")) {
+    throw new Error("nativeProvider.baseUrl must be an HTTPS base URL ending in /v1");
+  }
+  if (typeof envKey !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(envKey) || !configKeys.includes(envKey)) {
+    throw new Error("nativeProvider.envKey must be declared in configKeys");
+  }
+  if (!Array.isArray(models) || models.length === 0) {
+    throw new Error("nativeProvider.models must contain at least one model");
+  }
+  const modelIds = new Set();
+  const nativeModels = models.map((model) => {
+    if (typeof model !== "object" || model == null || Array.isArray(model) ||
+        typeof model.id !== "string" || !model.id || model.id !== model.id.trim() ||
+        model.id.length > 200 || /[\u0000-\u0020\u007f]/.test(model.id)) {
+      throw new Error("nativeProvider model ids must be non-empty values without whitespace or control characters");
+    }
+    if (modelIds.has(model.id)) throw new Error("nativeProvider model ids must be unique");
+    modelIds.add(model.id);
+    if (typeof model.title !== "string" || !model.title.trim()) {
+      throw new Error("nativeProvider model titles must be non-empty strings");
+    }
+    return { id: model.id, title: model.title.trim(), providerId: pluginId };
+  });
+  return {
+    provider: {
+      id: pluginId,
+      name: name.trim(),
+      baseUrl: url.href.replace(/\/+$/, ""),
+      wireApi: "responses",
+      envKey,
+    },
+    models: nativeModels,
+  };
+}
+
 function loadRuntimePlugins(manifestPaths = []) {
   const ids = new Set();
+  const nativeModelIds = new Set();
+  const nativeEnvKeys = new Set();
   return manifestPaths.map((manifestPath) => {
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-      const { id, name, version, apiVersion, entry, connectOrigins = [], configKeys = [] } = manifest;
+      const { id, name, version, apiVersion, entry, connectOrigins = [], configKeys = [], nativeProvider } = manifest;
       if (typeof id !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id)) {
         throw new Error("id must be a lowercase, hyphen-separated plugin identifier");
       }
@@ -50,6 +96,15 @@ function loadRuntimePlugins(manifestPaths = []) {
       if (!Array.isArray(configKeys) || !configKeys.every((key) =>
         typeof key === "string" && /^[A-Z][A-Z0-9_]*$/.test(key))) {
         throw new Error("configKeys must be an array of uppercase .env variable names");
+      }
+      const native = validateNativeProvider(id, nativeProvider, configKeys);
+      if (native.provider && nativeEnvKeys.has(native.provider.envKey)) {
+        throw new Error("nativeProvider envKey values must be unique across plugins");
+      }
+      if (native.provider) nativeEnvKeys.add(native.provider.envKey);
+      for (const model of native.models) {
+        if (nativeModelIds.has(model.id)) throw new Error("nativeProvider model ids must be unique across plugins");
+        nativeModelIds.add(model.id);
       }
       if (typeof entry !== "string" || !/^[a-zA-Z0-9_-]+\.js$/.test(entry)) {
         throw new Error("entry must name a JavaScript file alongside the manifest");
@@ -80,7 +135,8 @@ ${content}
       const origins = validateConnectOrigins(connectOrigins);
       ids.add(id);
       return { id, file: `external/${id}.js`, source, connectOrigins: origins,
-        configKeys: [...new Set(configKeys)], configPath: path.join(directory, ".env") };
+        configKeys: [...new Set(configKeys)], configPath: path.join(directory, ".env"),
+        nativeProvider: native.provider, nativeModels: native.models };
     } catch (error) {
       throw new Error(`Cannot load runtime plugin manifest ${manifestPath}: ${error.message}`, { cause: error });
     }

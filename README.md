@@ -79,11 +79,12 @@ Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
 
 The Windows x64 port supports Microsoft Store Codex app version
 `26.1117.41037`, build `29803`. It includes the external renderer plugin
-runtime, including the model and provider APIs. In a new Codex chat, registered
-models appear in the full model list under **Plugin models**. Select a
-plugin model and send text with the normal composer. Plugin conversations stay
-in the current window for the active selection. The native history, attachments,
-and coding tools are outside this plugin chat flow.
+runtime and native provider support. A plugin can declare an OpenAI-compatible
+Responses endpoint in `nativeProvider`; its models appear in Codex's regular
+model picker and use the normal Codex thread, composer, and turn flow. This is
+the right integration for routing a model such as `free-auto` through another
+provider. Renderer plugins can still use the model and provider APIs for
+plugin-owned features.
 
 From the repository directory, run in PowerShell:
 
@@ -104,6 +105,11 @@ Put each trusted plugin in `plugins/<plugin-id>/` with a `plugin.json`.
 Move a plugin folder out of `plugins/` and run `apply` to remove it. Use
 `--plugins-dir` to select a different collection or `--load-plugin` to add
 explicit manifests to the collection.
+
+The single-file Windows patcher discovers plugins from
+`%USERPROFILE%\.codex\patches` and launches Codex with `%USERPROFILE%\.codex`
+as its profile. The Node CLI uses `plugins/` by default; pass `--plugins-dir`
+to use the profile patch directory during development.
 
 Use `launch-dev` to open the copy with its own Electron profile and
 `CODEX_HOME`, stored in the target's `.codex-plus-profile` directory by

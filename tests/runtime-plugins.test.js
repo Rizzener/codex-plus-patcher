@@ -163,3 +163,40 @@ test("external plugin manifests reject invalid paths, API versions, duplicate id
   }
   assert.throws(() => parseArgs(["audit-plugins", "--no-apply", "--load-plugin", manifest]), /requires apply/);
 });
+
+test("external plugin manifests expose validated native providers and models", (t) => {
+  const nativeProvider = {
+    name: "Local Gateway",
+    baseUrl: "https://gateway.example/v1/",
+    envKey: "GATEWAY_API_KEY",
+    models: [{ id: "free-auto", title: "Free Auto" }],
+  };
+  const manifest = pluginFixture(t, { configKeys: ["GATEWAY_API_KEY"], nativeProvider });
+  const [plugin] = loadRuntimePlugins([manifest]);
+  assert.deepEqual(plugin.nativeProvider, {
+    id: "test-models",
+    name: "Local Gateway",
+    baseUrl: "https://gateway.example/v1",
+    wireApi: "responses",
+    envKey: "GATEWAY_API_KEY",
+  });
+  assert.deepEqual(plugin.nativeModels, [
+    { id: "free-auto", title: "Free Auto", providerId: "test-models" },
+  ]);
+  assert.throws(() => loadRuntimePlugins([
+    manifest,
+    pluginFixture(t, {
+      id: "second-provider",
+      configKeys: ["GATEWAY_API_KEY"],
+      nativeProvider,
+    }),
+  ]), /unique across plugins/);
+  assert.throws(() => loadRuntimePlugins([pluginFixture(t, {
+    nativeProvider: { ...nativeProvider, baseUrl: "http://gateway.example/v1" },
+    configKeys: ["GATEWAY_API_KEY"],
+  })]), /HTTPS base URL/);
+  assert.throws(() => loadRuntimePlugins([pluginFixture(t, {
+    nativeProvider: { ...nativeProvider, envKey: "UNDECLARED_KEY" },
+    configKeys: ["GATEWAY_API_KEY"],
+  })]), /declared in configKeys/);
+});

@@ -64,8 +64,46 @@ port. The provider server still needs to allow CORS from the app renderer.
 On the Windows port, declare optional `configKeys` in the manifest to make
 those names available from the `.env` file beside the manifest. Read a value
 with `await api.pluginConfig.get(pluginId, key)`. The app reads the file when
-requested, so editing it takes effect on the next request. The ASAR contains
-the file path and allowed names. The local `.env` holds the values.
+requested, so editing a renderer plugin setting takes effect on the next
+request. The ASAR contains the file path and allowed names. The local `.env`
+holds the values.
+
+### Native Codex Providers
+
+For an OpenAI-compatible Responses endpoint that should behave like a built-in
+Codex model, declare a `nativeProvider` in the plugin manifest. The plugin ID
+is also the Codex provider ID. Native models appear in the regular Codex model
+picker and use the native composer, thread history, and turn pipeline. They do
+not create a plugin-owned transcript panel or a separate **Plugin models**
+section.
+
+```json
+{
+  "id": "example-gateway",
+  "name": "Example Gateway",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "configKeys": ["EXAMPLE_API_KEY"],
+  "nativeProvider": {
+    "name": "Example Gateway",
+    "baseUrl": "https://gateway.example/v1",
+    "envKey": "EXAMPLE_API_KEY",
+    "models": [
+      { "id": "free-auto", "title": "Free Auto" }
+    ]
+  }
+}
+```
+
+`baseUrl` must use HTTPS and end in `/v1`. `envKey` must be listed in
+`configKeys`; its value stays in the local `.env` file and is loaded by the
+main process at startup, not exposed to renderer code. Codex Plus adds or
+updates a managed `[model_providers.<plugin-id>]` block in the active
+`CODEX_HOME/config.toml` with `wire_api = "responses"` and
+`requires_openai_auth = false`. Restart Codex after changing the key. Conflicting
+user-defined provider settings are left untouched and reported through a
+Codex notification.
 
 ### Models And Providers
 
@@ -109,12 +147,10 @@ its models from the catalog and prevents new requests through it.
 `api.models.subscribe(listener)` observes catalog changes and returns a function
 that removes the listener.
 
-A plugin can connect the catalog and stream to its own conversation surface
-through [Virtual Conversations and Composer Control](host-plugin-apis.md).
-On supported Windows builds, Codex adds the catalog to the model picker on its
-new-chat screen. The native composer routes text to the selected plugin model
-and shows its streamed reply above the composer. Switching models or leaving
-that screen ends the plugin conversation.
+A plugin can connect its catalog and streams to a plugin-owned surface through
+[Virtual Conversations and Composer Control](host-plugin-apis.md). For ordinary
+Codex model-picker integration on Windows, use the manifest's `nativeProvider`
+instead of registering a renderer-side provider stream.
 
 ## Boundary
 

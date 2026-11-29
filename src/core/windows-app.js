@@ -129,13 +129,16 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const sourceExecutable = fs.readFileSync(path.join(source, executableName));
   if (sha256(sourceExecutable) !== patch.executableSha256) throw new Error("Unsupported Windows Codex executable SHA-256");
 
+  const nativeProviders = runtimePlugins.flatMap(({ nativeProvider }) => nativeProvider ? [nativeProvider] : []);
+  const nativeModels = runtimePlugins.flatMap(({ nativeModels: models = [] }) => models);
   const config = { sourceFamily: "codex", platform: "win32", patchSetId: patch.id,
-    codexVersion: identity.version, bundleVersion: identity.bundleVersion };
+    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels };
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
   assetFiles.push([".vite/build/codex-plus-devtools.cjs",
     fs.readFileSync(path.join(runtimeRoot, "host/windowsDevtools.cjs"), "utf8")]);
-  const configPlugins = runtimePlugins.filter(({ configKeys }) => configKeys?.length)
-    .map(({ id, configKeys, configPath }) => ({ id, configKeys, configPath }));
+  const configPlugins = runtimePlugins.filter(({ configKeys, nativeProvider }) => configKeys?.length || nativeProvider)
+    .map(({ id, configKeys, configPath, nativeProvider, nativeModels: models }) =>
+      ({ id, configKeys, configPath, nativeProvider, nativeModels: models }));
   if (configPlugins.length) {
     assetFiles.push(
       [".vite/build/codex-plus-plugin-config.cjs", fs.readFileSync(path.join(runtimeRoot, "host/pluginConfig.cjs"), "utf8")],

@@ -29,16 +29,25 @@ test("the Windows renderer hook adds the runtime and extends only connect-src", 
   assert.throws(() => patch.patchHtml("<title>Unknown</title>"), /Windows runtime entry point/);
 });
 
-test("the Windows model picker adds plugin items only to the full model list", () => {
+test("the Windows model picker adds native models to Codex's regular option list", () => {
   const [, transform] = patch.fileTransforms[0];
-  const compact = "children:[F,W,q]";
-  const advanced = "children:[ev,ey.beforeModels,X,$,J,ee,th,et,S,en,ey.extras]";
-  const result = transform(`{${compact}} {${advanced}}`);
-  assert.ok(result.startsWith(`{${compact}}`));
-  assert.equal(result.match(/pluginModels\.Options/g).length, 1);
-  assert.equal(result.match(/Item:c\.ms\.Item/g).length, 1);
-  assert.throws(() => transform(`{${compact}}`), /Windows model list/);
-  assert.throws(() => transform(`{${advanced}} {${advanced}}`), /Windows model list/);
+  const anchor = "let eH=(0,f.uR)(er,et),e$=(0,f.MD)(ew,eH);";
+  const result = transform(anchor);
+  assert.match(result, /^\[er,el\]=window\.CodexPlusHost\.adapters\.pluginModels\.prepare\(er,el,et\);/);
+  assert.match(result, /let eH=\(0,f\.uR\)\(er,et\),e\$=\(0,f\.MD\)\(ew,eH\);/);
+  assert.throws(() => transform("other"), /Windows native model list/);
+  assert.throws(() => transform(anchor + anchor), /Windows native model list/);
+});
+
+test("the Windows request hooks map new threads and turns to native providers", () => {
+  const [, transform] = patch.fileTransforms[1];
+  const startAnchor = "config:I,threadSource:E,defaultFeatureOverrides:T,dynamicToolFeatureOverrides:A,personality:S,requestedHistoryMode:n";
+  const turnAnchor = "let c=()=>{let n=H.request;return(";
+  const result = transform(startAnchor + ";" + turnAnchor);
+  assert.match(result, /configForModel\(i\?\.settings\.model,I\)/);
+  assert.match(result, /requestForModel\(H\.request\)/);
+  assert.throws(() => transform(turnAnchor), /Windows native thread provider/);
+  assert.throws(() => transform(startAnchor + ";" + turnAnchor + turnAnchor), /Windows native turn provider/);
 });
 
 test("Windows applies reject a nested target through an alias before touching the source", (t) => {
