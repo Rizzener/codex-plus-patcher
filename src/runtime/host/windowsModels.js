@@ -54,8 +54,10 @@
         || modelList[0];
       if (!template) continue;
       const info = modelInfo(template, model);
-      modelList.push(info);
-      optionList.push({ model: info });
+      const modelIndex = modelList.findIndex((entry) => typeof entry?.model === "string");
+      modelList.splice(modelIndex < 0 ? modelList.length : modelIndex + 1, 0, info);
+      const optionIndex = optionList.findIndex((entry) => typeof entry?.model?.model === "string");
+      optionList.splice(optionIndex < 0 ? optionList.length : optionIndex + 1, 0, { model: info });
     }
     const selected = models.get(selectedModel);
     if (selected) notifyProviderStatus(selected.providerId);

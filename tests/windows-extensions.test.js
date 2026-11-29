@@ -47,6 +47,7 @@ test("the Windows native model adapter reuses Codex options and routes only regi
     defaultReasoningEffort: "medium",
     supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }],
   };
+  const nextModel = { ...selectedModel, model: "gpt-6.2-astra", displayName: "GPT-6.2 Astra" };
   const window = {
     CodexPlus: { notifications: { show() {} } },
     CodexPlusHost: { adapters: {} },
@@ -59,10 +60,13 @@ test("the Windows native model adapter reuses Codex options and routes only regi
   const document = { addEventListener() {}, documentElement: { lang: "en" } };
   vm.runInNewContext(code, { window, document });
   const adapter = window.CodexPlusHost.adapters.pluginModels;
-  const [models, options] = adapter.prepare([selectedModel], [{ model: selectedModel }], selectedModel.model);
-  assert.equal(models.at(-1).model, "free-auto");
-  assert.equal(models.at(-1).displayName, "Free Auto");
-  assert.equal(options.at(-1).model, models.at(-1));
+  const [models, options] = adapter.prepare(
+    [selectedModel, nextModel], [{ model: selectedModel }, { model: nextModel }], selectedModel.model,
+  );
+  assert.equal(models[1].model, "free-auto");
+  assert.equal(models[1].displayName, "Free Auto");
+  assert.equal(options[1].model, models[1]);
+  assert.equal(models[2].model, "gpt-6.2-astra");
   assert.equal(adapter.configForModel("free-auto", { model_reasoning_effort: "medium" }).model_provider,
     "omniroute-free-auto");
   const routed = adapter.requestForModel({ model: "free-auto", modelProvider: "openai" });
