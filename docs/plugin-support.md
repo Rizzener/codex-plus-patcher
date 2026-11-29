@@ -4,13 +4,120 @@ Codex Plus ships a small runtime under `webview/assets/codex-plus/`. Built-in
 runtime plugins own readable feature behavior. Versioned patches add those
 assets and install the Codex host hooks needed by the plugins.
 
-This is current internal plugin support, not a third-party plugin marketplace.
-Plugins are packaged as built-in runtime assets today.
+Built-in and explicitly selected local plugins are packaged as runtime assets.
+Plugin distribution is manual today. A third-party plugin marketplace could
+use the same manifest format.
 
 For the layer rules that keep plugins, public APIs, host adapters, and patch
 hooks separate, see [Plugin Architecture](plugin-architecture.md).
 For route context, virtual conversations, sidebar sections, composer control,
 and file-tab APIs, see [Host Plugin APIs](host-plugin-apis.md).
+
+## Local Plugins
+
+Pass `--load-plugin /path/to/plugin.json` to `apply` or to the macOS
+`audit-plugins` command with patch application enabled. Repeat the flag for multiple plugins. Apply
+again to update the packaged code. Omit the flag on the next apply to remove
+the plugin from the copied app.
+
+```json
+{
+  "id": "example-models",
+  "name": "Example Models",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "connectOrigins": ["http://127.0.0.1:8080"]
+}
+```
+
+Use a unique lowercase hyphen-separated ID. Bundle the entry as a single
+renderer JavaScript file next to the manifest. Assign the plugin definition to
+`module.exports`. The loader supplies identity from the manifest and starts
+the plugin after the built-in runtime loads. `start(api)` and `stop(api)` are
+synchronous. Commands and provider streams can run asynchronously. Use only
+trusted plugin source since it runs in the app renderer with access to its page
+and exposed APIs.
+
+`apply --dry-run` validates the manifest and entry syntax and reports the
+bundled paths on a supported source. `audit-plugins --load-plugin ...` checks
+that the plugin actually starts. Renderer startup failures are also recorded
+as `plugin.loadError` in `CodexPlus.diagnostics.snapshot()`.
+On Windows, use `launch-dev --remote-debugging-port 9236` and inspect
+`CodexPlus.plugins.list()` and `CodexPlus.models.list()` in the renderer.
+
+`connectOrigins` is optional. It adds the listed origins to the copied app's
+renderer `connect-src` policy so plugin code can call them with `fetch`.
+Use an exact HTTPS origin or an HTTP loopback origin including any non-default
+port. The provider server still needs to allow CORS from the app renderer.
+
+On the Windows port, declare optional `configKeys` in the manifest to make
+those names available from the `.env` file beside the manifest. Read a value
+with `await api.pluginConfig.get(pluginId, key)`. The app reads the file when
+requested, so editing it takes effect on the next request. The ASAR contains
+the file path and allowed names. The local `.env` holds the values.
+
+### OmniRoute Free Auto
+
+Copy `plugins/omniroute-free-auto/.env.example` to `.env` in the same directory
+and set `OMNIROUTE_API_KEY`. Build and run the Windows copy from PowerShell:
+
+```powershell
+node src/cli.js apply --target "work/Codex Plus-Free Auto" --load-plugin plugins/omniroute-free-auto/plugin.json
+node src/cli.js launch-dev --target "work/Codex Plus-Free Auto"
+```
+
+Open the full model list in a new Codex chat and select **Free Auto** under
+**Plugin models**.
+
+### Models And Providers
+
+A provider supplies an async iterable of text chunks. Model IDs are unique
+within the renderer. A model can map its local ID to a distinct provider model
+ID. This example registers a local echo model for testing a plugin flow.
+
+```js
+let disposeProvider;
+
+module.exports = {
+  start(api) {
+    disposeProvider = api.providers.register({
+      id: "example",
+      async *stream({ model, messages, signal }) {
+        signal?.throwIfAborted();
+        const text = messages.at(-1)?.content ?? "";
+        yield `${model}: `;
+        yield text;
+      },
+    });
+    api.models.register({
+      id: "example-echo",
+      title: "Echo",
+      providerId: "example",
+      providerModel: "echo",
+    });
+  },
+  stop() {
+    disposeProvider?.();
+  },
+};
+```
+
+`api.models.list()` returns model descriptors. Pass conversation messages and
+an optional `AbortSignal` to `api.models.stream("example-echo", { messages, signal })`
+and consume the result with `for await`. Providers should pass the signal through
+to their transport and honor cancellation while waiting for chunks. Both
+registration methods return disposal functions. Disposing a provider removes
+its models from the catalog and prevents new requests through it.
+`api.models.subscribe(listener)` observes catalog changes and returns a function
+that removes the listener.
+
+A plugin can connect the catalog and stream to its own conversation surface
+through [Virtual Conversations and Composer Control](host-plugin-apis.md).
+On supported Windows builds, Codex adds the catalog to the model picker on its
+new-chat screen. The native composer routes text to the selected plugin model
+and shows its streamed reply above the composer. Switching models or leaving
+that screen ends the plugin conversation.
 
 ## Boundary
 
