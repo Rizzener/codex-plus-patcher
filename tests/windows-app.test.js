@@ -62,9 +62,13 @@ test("the Windows request hooks map new threads and turns to native providers", 
   const [, transform] = patch.fileTransforms[1];
   const startAnchor = "config:I,threadSource:E,defaultFeatureOverrides:T,dynamicToolFeatureOverrides:A,personality:S,requestedHistoryMode:n";
   const turnAnchor = "let c=()=>{let n=H.request;return(";
-  const result = transform(startAnchor + ";" + turnAnchor);
+  const openingAnchor = "g){t.assertActive();let _=null!=i&&";
+  const createdAnchor = "Q,F,T??d,J));null!=P&&e.updateConversationState(ee";
+  const result = transform([startAnchor, turnAnchor, openingAnchor, createdAnchor].join(";"));
   assert.match(result, /configForModel\(i\?\.settings\.model,I\)/);
-  assert.match(result, /requestForModel\(H\.request\)/);
+  assert.match(result, /requestForModel\(H\.request,e\.getHostId\(\),t\)/);
+  assert.match(result, /openingRequest\(n,e\.getHostId\(\)\)/);
+  assert.match(result, /rememberOpenedThread\(n,e\.getHostId\(\),ee\)/);
   assert.throws(() => transform(turnAnchor), /Windows native thread provider/);
   assert.throws(() => transform(startAnchor + ";" + turnAnchor + turnAnchor), /Windows native turn provider/);
 });

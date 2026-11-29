@@ -134,8 +134,40 @@
     return { ...(config || {}), model_provider: model.providerId };
   }
 
-  function requestForModel(request) {
+  function collaborationForSelection(mode, selection) {
+    return {
+      mode: "default",
+      ...mode,
+      settings: {
+        developer_instructions: null,
+        ...mode?.settings,
+        model: selection.model,
+        reasoning_effort: selection.reasoningEffort,
+      },
+    };
+  }
+
+  function openingRequest(request, hostId) {
+    if (hostId !== "local" || request.mode === "durable" || request.sideConversation || request.cloudThreadPrototype) return request;
+    const selected = selections.get(selectionKey(hostId, null));
+    if (!selected) return request;
+    return { ...request, collaborationMode: collaborationForSelection(request.collaborationMode, selected) };
+  }
+
+  function rememberOpenedThread(request, hostId, threadId) {
+    const settings = request.collaborationMode?.settings;
+    if (hostId === "local" && threadId != null && settings && models.has(settings.model)) {
+      selectLocal(hostId, threadId, settings.model, settings.reasoning_effort);
+    }
+  }
+
+  function requestForModel(request, hostId, threadId) {
     if (!request || typeof request !== "object") return request;
+    const localSelection = hostId === "local" && threadId != null && selections.get(selectionKey(hostId, threadId));
+    if (localSelection) {
+      request = { ...request, model: localSelection.model, effort: localSelection.reasoningEffort,
+        collaborationMode: collaborationForSelection(request.collaborationMode, localSelection) };
+    }
     const modelId = request.model ?? request.collaborationMode?.settings?.model;
     const selected = models.get(modelId);
     if (selected && providers.has(selected.providerId)) {
@@ -164,5 +196,6 @@
     void globalObject.__codexPlusOpenDevTools?.();
   }, true);
 
-  globalObject.CodexPlusHost.adapters.pluginModels = { catalog, catalogData, configForModel, isPluginModel, prepare, requestForModel, selectLocal, useModelSettings, useSelection };
+  globalObject.CodexPlusHost.adapters.pluginModels = { catalog, catalogData, configForModel, isPluginModel, openingRequest,
+    prepare, rememberOpenedThread, requestForModel, selectLocal, useModelSettings, useSelection };
 })();

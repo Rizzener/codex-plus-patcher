@@ -41,9 +41,15 @@ function patchNativeProviderRequests(source) {
   const startAnchor = "config:I,threadSource:E,defaultFeatureOverrides:T,dynamicToolFeatureOverrides:A,personality:S,requestedHistoryMode:n";
   const startReplacement = "config:window.CodexPlusHost.adapters.pluginModels.configForModel(i?.settings.model,I),threadSource:E,defaultFeatureOverrides:T,dynamicToolFeatureOverrides:A,personality:S,requestedHistoryMode:n";
   const withThreadProvider = replaceOnce(source, startAnchor, startReplacement, "Windows native thread provider");
-  return replaceOnce(withThreadProvider, "let c=()=>{let n=H.request;return(",
-    "let c=()=>{let n=window.CodexPlusHost.adapters.pluginModels.requestForModel(H.request);return(",
+  const turn = replaceOnce(withThreadProvider, "let c=()=>{let n=H.request;return(",
+    "let c=()=>{let n=window.CodexPlusHost.adapters.pluginModels.requestForModel(H.request,e.getHostId(),t);return(",
     "Windows native turn provider");
+  const opening = replaceOnce(turn, "g){t.assertActive();let _=null!=i&&",
+    "g){t.assertActive();n=window.CodexPlusHost.adapters.pluginModels.openingRequest(n,e.getHostId());let _=null!=i&&",
+    "Windows opening message model selection");
+  return replaceOnce(opening, "Q,F,T??d,J));null!=P&&e.updateConversationState(ee",
+    "Q,F,T??d,J));window.CodexPlusHost.adapters.pluginModels.rememberOpenedThread(n,e.getHostId(),ee);null!=P&&e.updateConversationState(ee",
+    "Windows created thread model selection");
 }
 
 module.exports = {
