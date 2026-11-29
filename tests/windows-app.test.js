@@ -73,6 +73,16 @@ test("the Windows request hooks map new threads and turns to native providers", 
   assert.throws(() => transform(startAnchor + ";" + turnAnchor + turnAnchor), /Windows native turn provider/);
 });
 
+test("the Windows composer carries the selected model across dispatch and navigation", () => {
+  const [, transform] = patch.fileTransforms.find(([file]) => file.endsWith("/992177.b0247e49de.js"));
+  const dispatch = "let V=r,F,N={mode:V.mode";
+  const created = "afterConversationCreated:null==M&&null==a?void 0:async r=>{null!=V.clientUserMessageId";
+  const result = transform(dispatch + ";" + created);
+  assert.match(result, /openingRequest\(r,t\)/);
+  assert.match(result, /rememberOpenedThread\(V,t,r\)/);
+  assert.throws(() => transform(dispatch), /Windows composer dispatch thread model/);
+});
+
 test("Windows applies reject a nested target through an alias before touching the source", (t) => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "codex-plus-source-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));

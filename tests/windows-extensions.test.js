@@ -90,7 +90,13 @@ test("the Windows native model adapter reuses Codex options and routes only regi
 
 test("plugin model selection stays local and stock selection still uses Codex settings", async () => {
   const code = fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsModels.js"), "utf8");
+  const saved = new Map();
   const window = {
+    localStorage: {
+      getItem: (key) => saved.get(key),
+      setItem: (key, value) => saved.set(key, value),
+      removeItem: (key) => saved.delete(key),
+    },
     CodexPlusHost: { adapters: {} },
     __CodexPlusRuntimeConfig: {
       nativeProviders: [{ id: "test-provider" }],
@@ -120,6 +126,10 @@ test("plugin model selection stays local and stock selection still uses Codex se
   assert.equal(turn.model, "plugin-model");
   assert.equal(turn.collaborationMode.settings.model, "plugin-model");
   assert.equal(turn.modelProvider, "test-provider");
+  const reloaded = { ...window, CodexPlusHost: { adapters: {} } };
+  vm.runInNewContext(code, { window: reloaded, document: { addEventListener() {} } });
+  const restored = reloaded.CodexPlusHost.adapters.pluginModels.useModelSettings(react, stock, "local", "new-thread");
+  assert.equal(restored.model, "plugin-model");
   assert.deepEqual(calls, []);
   settings()[1](stock.model, "medium");
   assert.equal(settings()[0], stock);

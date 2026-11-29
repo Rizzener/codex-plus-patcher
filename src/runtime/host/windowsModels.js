@@ -19,14 +19,28 @@
     return JSON.stringify([hostId || "local", conversationId ?? null]);
   }
 
+  function readSelection(hostId, conversationId) {
+    const key = selectionKey(hostId, conversationId);
+    if (selections.has(key)) return selections.get(key);
+    try {
+      const storage = conversationId == null ? globalObject.sessionStorage : globalObject.localStorage;
+      const saved = JSON.parse(storage?.getItem("codex-plus:model:" + key) ?? "null");
+      if (models.has(saved?.model)) selections.set(key, saved);
+    } catch {}
+    return selections.get(key);
+  }
+
   function selectLocal(hostId, conversationId, model, reasoningEffort) {
     const native = models.get(model);
     const key = selectionKey(hostId, conversationId);
+    const storage = conversationId == null ? globalObject.sessionStorage : globalObject.localStorage;
     if (!native) {
+      try { storage?.removeItem("codex-plus:model:" + key); } catch {}
       if (selections.delete(key)) for (const listener of selectionListeners) listener();
       return false;
     }
     selections.set(key, { model, reasoningEffort });
+    try { storage?.setItem("codex-plus:model:" + key, JSON.stringify(selections.get(key))); } catch {}
     notifyProviderStatus(native.providerId);
     for (const listener of selectionListeners) listener();
     return true;
@@ -34,7 +48,7 @@
 
   function useSelection(react, settings, select, hostId, conversationId) {
     const key = selectionKey(hostId, conversationId);
-    const snapshot = () => selections.get(key);
+    const snapshot = () => readSelection(hostId, conversationId);
     const selected = react.useSyncExternalStore(subscribeSelection, snapshot, snapshot);
     return react.useMemo(() => [
       selected ? { ...settings, ...selected } : settings,
@@ -46,8 +60,7 @@
   }
 
   function useModelSettings(react, settings, hostId, conversationId) {
-    const key = selectionKey(hostId, conversationId);
-    const snapshot = () => selections.get(key);
+    const snapshot = () => readSelection(hostId, conversationId);
     const selected = react.useSyncExternalStore(subscribeSelection, snapshot, snapshot);
     return react.useMemo(() => selected ? { ...settings, ...selected } : settings, [settings, selected]);
   }
@@ -149,9 +162,13 @@
 
   function openingRequest(request, hostId) {
     if (hostId !== "local" || request.mode === "durable" || request.sideConversation || request.cloudThreadPrototype) return request;
-    const selected = selections.get(selectionKey(hostId, null));
+    const current = request.collaborationMode?.settings;
+    const selected = models.has(current?.model)
+      ? { model: current.model, reasoningEffort: current.reasoning_effort }
+      : readSelection(hostId, null);
     if (!selected) return request;
-    return { ...request, collaborationMode: collaborationForSelection(request.collaborationMode, selected) };
+    return { ...request, config: configForModel(selected.model, request.config),
+      collaborationMode: collaborationForSelection(request.collaborationMode, selected) };
   }
 
   function rememberOpenedThread(request, hostId, threadId) {
@@ -163,7 +180,7 @@
 
   function requestForModel(request, hostId, threadId) {
     if (!request || typeof request !== "object") return request;
-    const localSelection = hostId === "local" && threadId != null && selections.get(selectionKey(hostId, threadId));
+    const localSelection = hostId === "local" && threadId != null && readSelection(hostId, threadId);
     if (localSelection) {
       request = { ...request, model: localSelection.model, effort: localSelection.reasoningEffort,
         collaborationMode: collaborationForSelection(request.collaborationMode, localSelection) };

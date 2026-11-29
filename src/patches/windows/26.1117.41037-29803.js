@@ -52,6 +52,15 @@ function patchNativeProviderRequests(source) {
     "Windows created thread model selection");
 }
 
+function patchOpeningDispatch(source) {
+  const opening = replaceOnce(source, "let V=r,F,N={mode:V.mode",
+    "let V=window.CodexPlusHost.adapters.pluginModels.openingRequest(r,t),F,N={mode:V.mode",
+    "Windows composer dispatch model");
+  return replaceOnce(opening, "afterConversationCreated:null==M&&null==a?void 0:async r=>{null!=V.clientUserMessageId",
+    "afterConversationCreated:null==M&&null==a&&!window.CodexPlusHost.adapters.pluginModels.isPluginModel(V.collaborationMode?.settings.model)?void 0:async r=>{window.CodexPlusHost.adapters.pluginModels.rememberOpenedThread(V,t,r);null!=V.clientUserMessageId",
+    "Windows composer dispatch thread model");
+}
+
 module.exports = {
   id: "codex-win32-x64-26.1117.41037-29803",
   codexVersion: "26.1117.41037",
@@ -82,6 +91,7 @@ module.exports = {
       nativeModelPicker("let eB=(0,f.uR)(es,et),eQ=(0,f.MD)(eb,eB);", "es", "ea", "et")],
     ["webview/assets/async/415411.d65345f8ff.js", modelSettingsCatalog("ey", "eP", "(0,x.Ym)(m)", "let e$=Q;", "ez", "e$")],
     ["webview/assets/async/688692.f45a6492e8.js", modelSettingsCatalog("eI", "eC", "(0,V.Ym)(h)", "let eJ=q;", "eF", "eJ")],
+    ["webview/assets/async/992177.b0247e49de.js", patchOpeningDispatch],
   ],
   pluginConfigTransforms: [
     [".vite/build/early-bootstrap.js", (source) => {
