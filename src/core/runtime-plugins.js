@@ -6,6 +6,20 @@ const RUNTIME_ROOT = "webview/assets/codex-plus/";
 const MANIFEST_PATH = RUNTIME_ROOT + "runtime-manifest.js";
 const API_VERSION = 1;
 
+function discoverRuntimePluginManifests(directory, { optional = false } = {}) {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (error) {
+    if (optional && error.code === "ENOENT") return [];
+    throw error;
+  }
+  return entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => path.join(directory, entry.name, "plugin.json"))
+    .filter((manifest) => fs.existsSync(manifest))
+    .sort();
+}
+
 function validateConnectOrigins(origins) {
   if (!Array.isArray(origins)) throw new Error("connectOrigins must be an array");
   return [...new Set(origins.map((origin) => {
@@ -112,4 +126,4 @@ function extendConnectSources(html, origins = []) {
   });
 }
 
-module.exports = { addRuntimePluginAssets, extendConnectSources, loadRuntimePlugins };
+module.exports = { addRuntimePluginAssets, discoverRuntimePluginManifests, extendConnectSources, loadRuntimePlugins };

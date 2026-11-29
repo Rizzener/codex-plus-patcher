@@ -4,7 +4,8 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { applyWindowsApp, replaceWindowsAsarIntegrity } = require("../src/core/windows-app");
+const { applyWindowsApp, replaceWindowsAsarIntegrity, replaceWindowsPayload } = require("../src/core/windows-app");
+const { discoverRuntimePluginManifests } = require("../src/core/runtime-plugins");
 const patch = require("../src/patches/windows/26.1117.41037-29803");
 
 test("the Windows executable embeds the new ASAR header hash in one integrity resource", () => {
@@ -52,4 +53,44 @@ test("Windows applies reject a nested target through an alias before touching th
     targetApp: path.join(alias, "missing-parent", "target"),
   }), /outside the source app/);
   assert.deepEqual(fs.readdirSync(source), []);
+});
+
+test("Windows updates replace the payload and keep the existing profile", (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "codex-plus-update-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const target = path.join(base, "target");
+  const stage = path.join(base, "stage");
+  const files = ["ChatGPT.exe", "resources/app.asar", ".codex-plus-win32.json"];
+  for (const dir of [target, stage]) {
+    fs.mkdirSync(path.join(dir, "resources"), { recursive: true });
+    for (const file of files) fs.writeFileSync(path.join(dir, file), path.basename(dir));
+  }
+  const profileFile = path.join(target, ".codex-plus-profile", "settings.txt");
+  fs.mkdirSync(path.dirname(profileFile));
+  fs.writeFileSync(profileFile, "existing settings");
+
+  assert.throws(() => replaceWindowsPayload(target, stage, {
+    rename(from, to) {
+      if (from === path.join(stage, "resources", "app.asar")) throw new Error("simulated update failure");
+      fs.renameSync(from, to);
+    },
+  }), /simulated update failure/);
+  for (const file of files) assert.equal(fs.readFileSync(path.join(target, file), "utf8"), "target");
+
+  replaceWindowsPayload(target, stage);
+  for (const file of files) assert.equal(fs.readFileSync(path.join(target, file), "utf8"), "stage");
+  assert.equal(fs.readFileSync(profileFile, "utf8"), "existing settings");
+});
+
+test("Windows plugin discovery loads manifests from visible plugin directories only", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "codex-plus-plugins-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(discoverRuntimePluginManifests(path.join(root, "missing"), { optional: true }), []);
+  for (const name of ["z-plugin", ".disabled", "a-plugin", "notes"]) {
+    fs.mkdirSync(path.join(root, name));
+    if (name !== "notes") fs.writeFileSync(path.join(root, name, "plugin.json"), "{}");
+  }
+  assert.deepEqual(discoverRuntimePluginManifests(root), [
+    path.join(root, "a-plugin", "plugin.json"), path.join(root, "z-plugin", "plugin.json"),
+  ]);
 });

@@ -78,14 +78,21 @@ and coding tools are outside this plugin chat flow.
 From the repository directory, run in PowerShell:
 
 ```powershell
-node src/cli.js apply --load-plugin .\my-plugin\plugin.json
+node src/cli.js apply
 node src/cli.js launch-dev
 ```
 
-Omit `--load-plugin` to build the copy without an external plugin. The default
-source is the installed Microsoft Store app. The default output directory is
-`work/Codex Plus-win32`. For a second build, give `apply` a fresh
-`--target` directory and pass the same target to `launch-dev`.
+The default source is the installed Microsoft Store app. The default target is
+`work/Codex Plus-win32`. The first apply creates that copy. Later applies
+update its app files in place while preserving its `.codex-plus-profile`
+directory. Quit the patched copy, including its tray icon, before applying
+changes.
+
+Put each trusted plugin in `plugins/<plugin-id>/` with a `plugin.json`.
+`apply` rebuilds from the stock source and bundles every discovered plugin.
+Move a plugin folder out of `plugins/` and run `apply` to remove it. Use
+`--plugins-dir` to select a different collection or `--load-plugin` to add
+explicit manifests to the collection.
 
 Use `launch-dev` to open the copy with its own Electron profile and
 `CODEX_HOME`, stored in the target's `.codex-plus-profile` directory by

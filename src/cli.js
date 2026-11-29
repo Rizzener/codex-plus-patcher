@@ -27,7 +27,7 @@ const {
 } = require("./core/dev-mode");
 const { patchCodexApp } = require("./core/patch-engine");
 const { resolveReleasePatchDirectory } = require("./core/release");
-const { loadRuntimePlugins } = require("./core/runtime-plugins");
+const { discoverRuntimePluginManifests, loadRuntimePlugins } = require("./core/runtime-plugins");
 const { DEFAULT_WINDOWS_TARGET, applyWindowsApp, defaultWindowsSource, launchWindowsApp } = require("./core/windows-app");
 const { patchSets: builtInPatchSets } = require("./patches");
 
@@ -114,6 +114,7 @@ function parseArgs(argv) {
     else if (arg === "--mode") args.mode = next();
     else if (arg === "--patch-dir") args.patchDir = path.resolve(expandPath(next()));
     else if (arg === "--load-plugin") args.runtimePluginManifests.push(path.resolve(expandPath(next())));
+    else if (arg === "--plugins-dir") args.pluginsDir = path.resolve(expandPath(next()));
     else if (arg === "--github-repo") args.githubRepo = next();
     else if (arg === "--release-tag") args.releaseTag = next();
     else if (arg === "--release-asset") args.releaseAsset = next();
@@ -183,6 +184,7 @@ Options:
   --mode <builtin|dev|release>
   --patch-dir <path>       Dev mode patch directory containing index.js
   --load-plugin <path>     Bundle a trusted local plugin manifest (repeatable)
+  --plugins-dir <path>     Windows apply plugin directory. Default: ./plugins
   --github-repo <owner/repo>
   --release-tag <tag>      Release mode tag. Default: latest
   --release-asset <name>   Release mode asset. Default: codex-plus-patches.tgz
@@ -491,9 +493,10 @@ async function main() {
   }
   if (args.command !== "apply") throw new Error(`Unknown command: ${args.command}`);
 
-  const runtimePlugins = loadRuntimePlugins(args.runtimePluginManifests);
   if (process.platform === "win32") {
     if (args.mode !== "builtin") throw new Error("Windows uses the built-in exact-version patch set");
+    const discovered = discoverRuntimePluginManifests(args.pluginsDir || path.resolve("plugins"), { optional: !args.pluginsDir });
+    const runtimePlugins = loadRuntimePlugins([...new Set([...discovered, ...args.runtimePluginManifests])]);
     const result = applyWindowsApp({
       sourceApp: args.sourceExplicit ? args.source : defaultWindowsSource(),
       targetApp: args.targetExplicit ? args.target : DEFAULT_WINDOWS_TARGET,
@@ -501,9 +504,11 @@ async function main() {
       runtimePlugins,
     });
     process.stdout.write(args.json ? `${JSON.stringify(result, null, 2)}\n` :
-      `${args.dryRun ? "Selected " + result.patchSet : "Created " + result.targetApp}\n`);
+      `${args.dryRun ? "Selected " + result.patchSet : (result.updated ? "Updated " : "Created ") + result.targetApp}\n`);
     return;
   }
+  if (args.pluginsDir) throw new Error("--plugins-dir is available for Windows apply");
+  const runtimePlugins = loadRuntimePlugins(args.runtimePluginManifests);
   const patchSets = await loadPatchSets(args);
   const progress = await createApplyProgress(args);
   let result;

@@ -15,6 +15,11 @@ and file-tab APIs, see [Host Plugin APIs](host-plugin-apis.md).
 
 ## Local Plugins
 
+On Windows, `apply` discovers manifests at `plugins/<plugin-id>/plugin.json`
+by default and updates the same Codex copy while preserving its profile.
+`--plugins-dir` selects a different collection. Move a plugin out of the
+collection to remove it on the next apply.
+
 Pass `--load-plugin /path/to/plugin.json` to `apply` or to the macOS
 `audit-plugins` command with patch application enabled. Repeat the flag for multiple plugins. Apply
 again to update the packaged code. Omit the flag on the next apply to remove
@@ -63,8 +68,8 @@ Copy `plugins/omniroute-free-auto/.env.example` to `.env` in the same directory
 and set `OMNIROUTE_API_KEY`. Build and run the Windows copy from PowerShell:
 
 ```powershell
-node src/cli.js apply --target "work/Codex Plus-Free Auto" --load-plugin plugins/omniroute-free-auto/plugin.json
-node src/cli.js launch-dev --target "work/Codex Plus-Free Auto"
+node src/cli.js apply
+node src/cli.js launch-dev
 ```
 
 Open the full model list in a new Codex chat and select **Free Auto** under

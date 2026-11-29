@@ -10,6 +10,7 @@ const patch = require("../patches/windows/26.1117.41037-29803");
 const executableName = "ChatGPT.exe";
 const asarPath = "resources/app.asar";
 const markerFile = ".codex-plus-win32.json";
+const lockFile = ".codex-plus-update.lock";
 const DEFAULT_WINDOWS_TARGET = path.resolve("work", "Codex Plus-win32");
 
 function defaultWindowsSource() {
@@ -49,6 +50,67 @@ function resolveWindowsTarget(target) {
   return path.join(resolveWindowsTarget(parent), path.basename(target));
 }
 
+function readManagedTarget(target) {
+  if (!fs.lstatSync(target).isDirectory() || !fs.lstatSync(path.join(target, markerFile), { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`Target is not a managed Windows Codex copy: ${target}`);
+  }
+  const info = JSON.parse(fs.readFileSync(path.join(target, markerFile), "utf8"));
+  if (info.platform !== "win32" || info.patchSetId !== patch.id) {
+    throw new Error(`Target was built with a different Windows patch set: ${target}`);
+  }
+}
+
+function reserveTarget(target) {
+  const lock = path.join(target, lockFile);
+  try {
+    fs.writeFileSync(lock, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`A launch or update owns the Windows target lock: ${lock}`);
+  }
+  return () => fs.unlinkSync(lock);
+}
+
+function assertWindowsAppStopped(target) {
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    '$running = Get-CimInstance Win32_Process -Filter "Name = \'ChatGPT.exe\'" |',
+    "Where-Object { $_.ExecutablePath -eq $env:CODEX_PLUS_TARGET_EXECUTABLE } | Select-Object -First 1",
+    "if ($running) { $running.ProcessId }",
+  ].join("\n");
+  const pid = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    encoding: "utf8", windowsHide: true, env: { ...process.env, CODEX_PLUS_TARGET_EXECUTABLE: path.join(target, executableName) },
+  }).trim();
+  if (pid) throw new Error(`Close the patched Codex copy (PID ${pid}), including its tray icon, then retry apply.`);
+}
+
+function replaceWindowsPayload(target, stage, { rename = fs.renameSync } = {}) {
+  const journal = [];
+  try {
+    for (const name of [executableName, asarPath, markerFile]) {
+      const destination = path.join(target, name);
+      const staged = path.join(stage, name);
+      const backup = staged + ".previous";
+      rename(destination, backup);
+      journal.push({ destination, staged, backup, installed: false });
+      rename(staged, destination);
+      journal.at(-1).installed = true;
+    }
+  } catch (error) {
+    try {
+      for (const { destination, staged, backup, installed } of journal.reverse()) {
+        if (installed) rename(destination, staged);
+        rename(backup, destination);
+      }
+    } catch {
+      const failure = new Error(`Windows update interrupted during rollback. Previous payload is preserved in ${stage}.`, { cause: error });
+      failure.recoveryRequired = true;
+      throw failure;
+    }
+    throw error;
+  }
+}
+
 function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = false }) {
   const source = fs.realpathSync(sourceApp);
   const target = resolveWindowsTarget(path.resolve(targetApp));
@@ -85,44 +147,69 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];
   const patchedFiles = transforms.map(([file]) => file);
+  const updating = Boolean(fs.lstatSync(target, { throwIfNoEntry: false }));
+  if (updating) readManagedTarget(target);
   const result = {
     sourceApp: source, targetApp: target, patchSet: patch.id, codexVersion: identity.version,
     bundleVersion: identity.bundleVersion, patches: ["windows-plugin-runtime"], patchedFiles,
-    addedFiles: assetFiles.map(([file]) => file), dryRun, platform: "win32",
+    addedFiles: assetFiles.map(([file]) => file), dryRun, platform: "win32", updated: updating,
   };
   if (dryRun) return result;
-  if (fs.lstatSync(target, { throwIfNoEntry: false })) {
-    throw new Error(`Windows target already exists: ${target}. Choose a fresh --target directory.`);
-  }
-
-  const transformed = transformAsarBuffer(sourceAsar, transforms, { assetFiles });
-  const patchedAsarIntegrityHash = asarIntegrityHash(transformed.buffer);
-  const executable = replaceWindowsAsarIntegrity(sourceExecutable, asarIntegrityHash(sourceAsar), patchedAsarIntegrityHash);
-
-  const parent = path.dirname(target);
-  fs.mkdirSync(parent, { recursive: true });
-  const stage = fs.mkdtempSync(path.join(parent, ".codex-plus-win32-"));
-  const replacedFiles = new Set([path.join(source, asarPath), path.join(source, executableName)]);
+  const release = updating ? reserveTarget(target) : null;
+  let stage;
+  let recoveryRequired = false;
   try {
-    fs.cpSync(source, stage, {
-      recursive: true,
-      filter: (entry) => !replacedFiles.has(entry),
-    });
+    if (updating) {
+      assertWindowsAppStopped(target);
+      if (!fs.lstatSync(path.dirname(path.join(target, asarPath))).isDirectory() ||
+          !fs.lstatSync(path.join(target, asarPath)).isFile() ||
+          !fs.lstatSync(path.join(target, executableName)).isFile()) {
+        throw new Error("The managed Windows target payload is missing or redirected");
+      }
+    }
+    const transformed = transformAsarBuffer(sourceAsar, transforms, { assetFiles });
+    const patchedAsarIntegrityHash = asarIntegrityHash(transformed.buffer);
+    const executable = replaceWindowsAsarIntegrity(sourceExecutable, asarIntegrityHash(sourceAsar), patchedAsarIntegrityHash);
+    const parent = path.dirname(target);
+    fs.mkdirSync(parent, { recursive: true });
+    stage = fs.mkdtempSync(path.join(parent, ".codex-plus-win32-"));
+    if (updating) {
+      fs.mkdirSync(path.dirname(path.join(stage, asarPath)), { recursive: true });
+    } else {
+      const replacedFiles = new Set([path.join(source, asarPath), path.join(source, executableName)]);
+      fs.cpSync(source, stage, {
+        recursive: true,
+        filter: (entry) => !replacedFiles.has(entry),
+      });
+    }
     fs.writeFileSync(path.join(stage, asarPath), transformed.buffer);
     fs.writeFileSync(path.join(stage, executableName), executable);
     fs.writeFileSync(path.join(stage, markerFile), JSON.stringify(config));
-    fs.renameSync(stage, target);
+    if (updating) {
+      assertWindowsAppStopped(target);
+      replaceWindowsPayload(target, stage);
+    } else {
+      fs.renameSync(stage, target);
+      stage = undefined;
+    }
+    return { ...result, patchedAsarSha: transformed.sha256, patchedAsarIntegrityHash };
   } catch (error) {
-    fs.rmSync(stage, { recursive: true, force: true });
+    recoveryRequired = Boolean(error.recoveryRequired);
     throw error;
+  } finally {
+    if (!recoveryRequired) {
+      try {
+        if (stage) fs.rmSync(stage, { recursive: true, force: true });
+      } finally {
+        release?.();
+      }
+    }
   }
-  return { ...result, patchedAsarSha: transformed.sha256, patchedAsarIntegrityHash };
 }
 
 function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebuggingPort }) {
   const target = fs.realpathSync(targetApp);
-  const info = JSON.parse(fs.readFileSync(path.join(target, markerFile), "utf8"));
-  if (info.platform !== "win32" || info.patchSetId !== patch.id) throw new Error("Target is not a supported patched Windows app");
+  readManagedTarget(target);
   const profile = path.join(target, ".codex-plus-profile");
   const codexHome = devHome ?? path.join(profile, "codex-home");
   const userData = electronUserDataPath ?? path.join(profile, "electron");
@@ -135,6 +222,7 @@ function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebu
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid remote debugging port");
     args.push(`--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1");
   }
+  const release = reserveTarget(target);
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: target, env: { ...process.env, CODEX_HOME: codexHome }, detached: true, stdio: "ignore",
@@ -144,7 +232,7 @@ function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebu
       child.unref();
       resolve({ targetApp: target, command, args, pid: child.pid, devHome: codexHome, electronUserDataPath: userData });
     });
-  });
+  }).finally(release);
 }
 
-module.exports = { DEFAULT_WINDOWS_TARGET, applyWindowsApp, defaultWindowsSource, launchWindowsApp, replaceWindowsAsarIntegrity };
+module.exports = { DEFAULT_WINDOWS_TARGET, applyWindowsApp, defaultWindowsSource, launchWindowsApp, replaceWindowsAsarIntegrity, replaceWindowsPayload };
