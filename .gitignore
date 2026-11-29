@@ -9,3 +9,4 @@ outputs/
 .codex-plus-cache/
 .aharness/
 .env
+/plugins/

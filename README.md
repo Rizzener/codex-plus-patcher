@@ -89,6 +89,7 @@ directory. Quit the patched copy, including its tray icon, before applying
 changes.
 
 Put each trusted plugin in `plugins/<plugin-id>/` with a `plugin.json`.
+`plugins/` is local and ignored by Git.
 `apply` rebuilds from the stock source and bundles every discovered plugin.
 Move a plugin folder out of `plugins/` and run `apply` to remove it. Use
 `--plugins-dir` to select a different collection or `--load-plugin` to add

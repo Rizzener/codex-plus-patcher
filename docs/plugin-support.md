@@ -62,19 +62,6 @@ with `await api.pluginConfig.get(pluginId, key)`. The app reads the file when
 requested, so editing it takes effect on the next request. The ASAR contains
 the file path and allowed names. The local `.env` holds the values.
 
-### OmniRoute Free Auto
-
-Copy `plugins/omniroute-free-auto/.env.example` to `.env` in the same directory
-and set `OMNIROUTE_API_KEY`. Build and run the Windows copy from PowerShell:
-
-```powershell
-node src/cli.js apply
-node src/cli.js launch-dev
-```
-
-Open the full model list in a new Codex chat and select **Free Auto** under
-**Plugin models**.
-
 ### Models And Providers
 
 A provider supplies an async iterable of text chunks. Model IDs are unique

@@ -1,9 +1,0 @@
-{
-  "id": "omniroute-free-auto",
-  "name": "OmniRoute Free Auto",
-  "version": "1.0.0",
-  "apiVersion": 1,
-  "entry": "main.js",
-  "connectOrigins": ["https://omniroute.knoxnet.space"],
-  "configKeys": ["OMNIROUTE_API_KEY"]
-}
