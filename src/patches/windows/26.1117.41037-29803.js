@@ -107,10 +107,10 @@ module.exports = {
       const anchor = 'require("./codex-plus-devtools.cjs");\n';
       return replaceOnce(source, anchor, anchor + 'require("./codex-plus-accounts.cjs");\n', "Windows accounts main process");
     }],
-    [".vite/build/early-bootstrap-719-3f2c0f5e5974a155.js", (source) => replaceOnce(source,
-      "s.app.whenReady().then(async()=>{(0,f.r)();",
-      "s.app.whenReady().then(async()=>{globalThis.__codexPlusAccountStartup();(0,f.r)();",
-      "Windows account transition before app-server starts")],
+    [".vite/build/early-bootstrap-916-2fd4cc5178eaa3b5.js", (source) => replaceOnce(source,
+      'this.connections=e,this.applicationNetwork=t}async restart(e){await this.connections.getConnection(e).restart({intent:"restart"})}',
+      'this.connections=e,this.applicationNetwork=t,globalThis.__codexPlusBindAccountConnection(()=>e.getConnection(ox.n))}async restart(e){await this.connections.getConnection(e).restart({intent:"restart"})}',
+      "Windows account switch binds the local app-server connection")],
     [".vite/build/preload.js", (source) =>
       source + '\nrequire("electron").contextBridge.exposeInMainWorld("__codexPlusAccounts",(a,i)=>require("electron").ipcRenderer.invoke("codex-plus:accounts",a,i));\n'],
     ["webview/assets/async/811343.a0600a2e94.js", (source) => {

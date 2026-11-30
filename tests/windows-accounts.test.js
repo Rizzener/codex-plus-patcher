@@ -62,7 +62,7 @@ test("failed or stale transitions preserve the current auth file", (t) => {
   signIn("user", "original");
   const [a] = store.list().accounts;
   const next = signIn("user", "different workspace", "team");
-  assert.throws(() => store.transition("add", null, a.id), /changed before restart/);
+  assert.throws(() => store.transition("add", null, a.id), /changed before the switch/);
   const [b] = store.list().accounts;
   assert.throws(() => store.transition("switch", "../auth", b.id), /Invalid saved account ID/);
   assert.throws(() => store.transition("switch", a.id, b.id), /unavailable/);
@@ -71,13 +71,32 @@ test("failed or stale transitions preserve the current auth file", (t) => {
   assert.deepEqual(store.list(), { accounts: [], canAdd: false, restore: null });
 });
 
-test("Windows account hooks require the exact native submenu and bootstrap anchors", () => {
-  const [, startup] = patch.accountTransforms.find(([file]) => file.includes("719-"));
+test("a failed live switch can restore the preceding file and pending sign-in", (t) => {
+  const { store, signIn, authPath } = fixture(t);
+  const first = signIn("first", "original");
+  const [a] = store.list().accounts;
+  const adding = store.transition("add", null, a.id);
+  assert.equal(adding.identity, null);
+  adding.rollback();
+  assert.equal(fs.readFileSync(authPath, "utf8"), first);
+  assert.equal(store.list().restore, null);
+
+  store.transition("add", null, a.id);
+  const second = signIn("second", "original");
+  const [b] = store.list().accounts;
+  const switching = store.transition("switch", a.id, b.id);
+  assert.equal(switching.identity.id, a.id);
+  switching.rollback();
+  assert.equal(fs.readFileSync(authPath, "utf8"), second);
+});
+
+test("Windows account hooks require the exact native submenu and local server lifecycle anchors", () => {
+  const [, bind] = patch.accountTransforms.find(([file]) => file.includes("916-"));
   const [, profile] = patch.accountTransforms.find(([file]) => file.includes("811343"));
-  const startupSource = "s.app.whenReady().then(async()=>{(0,f.r)();";
+  const lifecycle = 'this.connections=e,this.applicationNetwork=t}async restart(e){await this.connections.getConnection(e).restart({intent:"restart"})}';
   const menuSource = 'eV=a("TzfR");function ez(){h=(0,n.jsxs)(V,{disabled:z,onOpenChange:i,workspaceIdentity:d,children:[u,$,m,p]})}';
-  assert.match(startup(startupSource), /__codexPlusAccountStartup\(\);\(0,f.r\)/);
+  assert.match(bind(lifecycle), /__codexPlusBindAccountConnection\(\(\)=>e.getConnection\(ox.n\)\)/);
   assert.match(profile(menuSource), /h=CPXProfile\(V,/);
-  assert.throws(() => startup(startupSource.repeat(2)));
+  assert.throws(() => bind(lifecycle.repeat(2)));
   assert.throws(() => profile(menuSource.replace("workspaceIdentity", "profile")));
 });

@@ -24,24 +24,47 @@ const store = createAccountStore(path.resolve(process.env.CODEX_HOME || path.joi
   encryptString: (value) => protect("Protect", Buffer.from(value)),
   decryptString: (value) => protect("Unprotect", value).toString(),
 });
-const switchArgument = "--codex-plus-account-transition=";
-const transitionArg = process.argv.find((arg) => arg.startsWith(switchArgument));
-if (transitionArg) process.argv.splice(process.argv.indexOf(transitionArg), 1);
+let getLocalConnection;
+globalThis.__codexPlusBindAccountConnection = (getConnection) => {
+  getLocalConnection = getConnection;
+};
 
-function translate(en, ru) {
-  return app.getLocale().startsWith("ru") ? ru : en;
+async function hasActiveThreads(connection) {
+  let cursor;
+  do {
+    const page = await connection.sendAppServerRequest("thread/loaded/list", { cursor, limit: 20 });
+    const threads = await Promise.all(page.data.map((threadId) =>
+      connection.sendAppServerRequest("thread/read", { threadId, includeTurns: false })));
+    if (threads.some(({ thread }) => thread.status?.type === "active")) return true;
+    cursor = page.nextCursor;
+  } while (cursor);
+  return false;
 }
 
-globalThis.__codexPlusAccountStartup = () => {
-  if (!transitionArg) return;
-  try {
-    const [action, id, expected] = JSON.parse(Buffer.from(transitionArg.slice(switchArgument.length), "base64url").toString());
-    store.transition(action, id, expected);
-  } catch {
-    dialog.showErrorBox("Codex Plus", translate("Couldn’t change accounts. Codex will start with its current sign-in.",
-      "Не удалось переключить аккаунт. Codex запустится с текущей авторизацией."));
+async function switchAccount(action, id, expected) {
+  const connection = getLocalConnection?.();
+  if (connection?.getTransportKind() !== "stdio" || connection.getConnectionState() !== "connected") {
+    return { ok: false };
   }
-};
+  if (await hasActiveThreads(connection)) return { ok: false, reason: "active-turn" };
+  const transition = store.transition(action, id, expected);
+  try {
+    await connection.restart({ intent: "restart" });
+    const { account, userId, workspaceRouting } = await connection.sendAppServerRequest("account/read", { refreshToken: false });
+    const identity = transition.identity;
+    const verifiedUser = identity?.userId && userId ? userId === identity.userId :
+      Boolean(identity?.email) && account?.email?.toLowerCase() === identity.email.toLowerCase();
+    const workspace = workspaceRouting?.chatgptAccountId;
+    const matches = identity ? account?.type === "chatgpt" && verifiedUser &&
+      (!workspace || !identity.workspace || workspace === identity.workspace) : account == null;
+    if (!matches) throw new Error("App-server did not adopt the selected account");
+  } catch {
+    transition.rollback();
+    await connection.restart({ intent: "restart" });
+    return { ok: false };
+  }
+  return { ok: true };
+}
 
 let busy = false;
 ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
@@ -49,9 +72,9 @@ ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
   if (frame?.parent || frame?.url?.split(/[?#]/, 1)[0] !== "app://-/index.html") return { ok: false };
   let acquired = false;
   try {
+    if (busy) return { ok: false, reason: "switching" };
     const state = store.list();
     if (action === "list") return { ok: true, ...state };
-    if (busy) return { ok: false };
 
     const current = state.accounts.find((account) => account.active);
     const target = validId(id) && state.accounts.find((account) => account.id === id && !account.active);
@@ -61,48 +84,25 @@ ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
     if (!["remove", "switch", "add"].includes(action)) return { ok: false };
 
     acquired = busy = true;
+    if (action !== "remove") return await switchAccount(action, target ? id : null, current?.id ?? null);
     const win = BrowserWindow.fromWebContents(event.sender);
     const russian = app.getLocale().startsWith("ru");
-    const remove = action === "remove";
     if (!win) return { ok: false };
     const { response } = await dialog.showMessageBox(win, {
       type: "question",
       title: "Codex Plus",
-      message: remove
-        ? (russian ? "Удалить сохранённый аккаунт с этого компьютера?" : "Remove the saved account from this computer?")
-        : (russian ? "Перезапустить Codex для смены аккаунта?" : "Restart Codex to change accounts?"),
-      detail: remove
-        ? (target.email || target.name)
-        : (russian ? "Дождитесь завершения активных задач перед перезапуском." : "Wait for active tasks to finish before restarting."),
-      buttons: russian ? ["Отмена", remove ? "Удалить" : "Перезапустить"] : ["Cancel", remove ? "Remove" : "Restart"],
+      message: russian ? "Удалить сохранённый аккаунт с этого компьютера?" : "Remove the saved account from this computer?",
+      detail: target.email || target.name,
+      buttons: russian ? ["Отмена", "Удалить"] : ["Cancel", "Remove"],
       defaultId: 0,
       cancelId: 0,
     });
     if (response !== 1) return { ok: false, cancelled: true };
-    if (remove) {
-      store.remove(id);
-      return { ok: true, ...store.list() };
-    }
-    scheduleRestart(action, target ? id : null, current?.id ?? null);
-    return { ok: true };
+    store.remove(id);
+    return { ok: true, ...store.list() };
   } catch {
     return { ok: false };
   } finally {
     if (acquired) busy = false;
   }
 });
-
-let restartListener;
-function scheduleRestart(action, id, expected) {
-  if (restartListener) throw new Error("Already restarting");
-  const transition = switchArgument + Buffer.from(JSON.stringify([action, id, expected])).toString("base64url");
-  restartListener = () => app.relaunch({ args: [...process.argv.slice(1), transition] });
-  const listener = restartListener;
-  app.once("will-quit", listener);
-  setTimeout(() => app.quit(), 50);
-  // A window can cancel app.quit. A later unrelated quit must not switch accounts.
-  setTimeout(() => {
-    app.off("will-quit", listener);
-    restartListener = null;
-  }, 10000).unref();
-}

@@ -89,8 +89,9 @@ build a second executable with
 Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
 
 Open the bottom-left profile menu and select your name to see the active
-ChatGPT account, saved accounts, and **Add account**. Codex restarts to
-switch accounts or open its sign-in screen. During sign-in, **Return to
+ChatGPT account, saved accounts, and **Add account**. Codex reconnects its
+local app-server while keeping the application open. Saved sessions switch
+without opening the browser. During sign-in, **Return to
 previous account** restores the previous session. The same submenu can remove
 saved accounts from this computer.
 

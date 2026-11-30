@@ -23,7 +23,7 @@ function validId(id) {
   return typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
 }
 
-function describe(contents) {
+function readAccount(contents) {
   const { auth_mode: mode, tokens } = JSON.parse(contents);
   if ((mode != null && mode !== "chatgpt") || !tokens?.access_token || !tokens?.refresh_token) return null;
   const claims = JSON.parse(Buffer.from(tokens.id_token.split(".")[1], "base64url").toString());
@@ -32,7 +32,11 @@ function describe(contents) {
   const workspace = tokens.account_id || "";
   const id = createHash("sha256").update(JSON.stringify([user, workspace])).digest("hex");
   const label = (value) => typeof value === "string" ? value.trim().slice(0, 160) : "";
-  return { id, name: label(claims.name), email: label(claims.email) };
+  return {
+    account: { id, name: label(claims.name), email: label(claims.email) },
+    userId: claims["https://api.openai.com/auth"]?.chatgpt_user_id,
+    workspace,
+  };
 }
 
 function createAccountStore(home, encryption) {
@@ -56,7 +60,7 @@ function createAccountStore(home, encryption) {
 
   function current() {
     const contents = readFile(authPath);
-    return contents && { contents, account: describe(contents) };
+    return contents && { contents, account: readAccount(contents)?.account };
   }
 
   function saved(id) {
@@ -65,9 +69,9 @@ function createAccountStore(home, encryption) {
     const { version, encrypted } = JSON.parse(envelope);
     if (version !== 1 || typeof encrypted !== "string") throw new Error("Invalid saved account");
     const contents = encryption.decryptString(Buffer.from(encrypted, "base64"));
-    const account = describe(contents);
-    if (account?.id !== id) throw new Error("Saved account identity does not match");
-    return { account, contents };
+    const identity = readAccount(contents);
+    if (identity?.account.id !== id) throw new Error("Saved account identity does not match");
+    return { ...identity, contents };
   }
 
   function archive(entry) {
@@ -108,19 +112,34 @@ function createAccountStore(home, encryption) {
     ensureDirectory();
     const active = current();
     if ((active && !active.account) || (active?.account.id ?? null) !== expected) {
-      throw new Error("The active account changed before restart");
+      throw new Error("The active account changed before the switch");
     }
     if (action === "add" && active) {
       archive(active);
       writeAtomic(pendingPath, JSON.stringify({ previous: expected }));
       fs.unlinkSync(authPath);
-      return;
+      return {
+        identity: null,
+        rollback() {
+          if (current()) throw new Error("Sign-in changed during the switch");
+          writeAtomic(authPath, active.contents);
+          fs.rmSync(pendingPath, { force: true });
+        },
+      };
     }
     if (action !== "switch" || id === expected) throw new Error("Invalid account transition");
     const target = saved(id);
     if (!target) throw new Error("Saved account is unavailable");
     if (active) archive(active);
     writeAtomic(authPath, target.contents);
+    return {
+      identity: { id, email: target.account.email, userId: target.userId, workspace: target.workspace },
+      rollback() {
+        if (current()?.account?.id !== id) throw new Error("Sign-in changed during the switch");
+        if (active) writeAtomic(authPath, active.contents);
+        else fs.unlinkSync(authPath);
+      },
+    };
   }
 
   function remove(id) {
