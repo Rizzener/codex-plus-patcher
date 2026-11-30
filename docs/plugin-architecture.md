@@ -91,5 +91,7 @@ The page appears under Account in Settings.
 
 `nativeAccounts` enables the account bridge and local chat routing hooks
 independently of `nativeAccountSwitcher`, which owns the profile submenu.
-The bridge returns display metadata and native usage for the active account.
+The bridge returns account display metadata and usage. Saved accounts use
+read-only ChatGPT usage requests from the main process, independent of the
+active app-server account.
 Account files and credentials stay in the main process.

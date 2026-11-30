@@ -3,6 +3,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const { createAccountStore, validId } = require("./codex-plus-account-store.cjs");
+const { readSavedAccountUsage, summarizeUsage } = require("./codex-plus-account-usage.cjs");
 
 function protect(method, data) {
   // Owl omits Electron safeStorage; use Windows DPAPI with input over stdin.
@@ -67,6 +68,15 @@ async function switchAccount(action, id, expected) {
 }
 
 let busy = false;
+const savedUsageRequests = new Map();
+
+function getSavedUsage(id) {
+  if (savedUsageRequests.has(id)) return savedUsageRequests.get(id);
+  const request = readSavedAccountUsage(store.usageIdentity(id), fetch)
+    .finally(() => savedUsageRequests.delete(id));
+  savedUsageRequests.set(id, request);
+  return request;
+}
 ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
   const frame = event.senderFrame;
   if (frame?.parent || frame?.url?.split(/[?#]/, 1)[0] !== "app://-/index.html") return { ok: false };
@@ -74,20 +84,16 @@ ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
   try {
     if (busy) return { ok: false, reason: "switching" };
     if (action === "usage") {
+      if (!validId(id)) return { ok: false };
+      if (store.activeId() !== id) return await getSavedUsage(id);
       const connection = getLocalConnection?.();
-      if (!validId(id) || store.activeId() !== id || connection?.getTransportKind() !== "stdio" ||
+      if (connection?.getTransportKind() !== "stdio" ||
           connection.getConnectionState() !== "connected") return { ok: false };
       const data = await connection.sendAppServerRequest("account/rateLimits/read", { excludeResetCreditDetails: true },
         undefined, { timeoutMs: 5000 });
       if (busy || store.activeId() !== id) return { ok: false };
       const usage = data.rateLimitsByLimitId?.codex ?? data.rateLimits;
-      const windows = [usage?.primary, usage?.secondary].filter((bucket) =>
-        Number.isFinite(bucket?.usedPercent) && Number.isFinite(bucket.windowDurationMins)).map((bucket) => ({
-        minutes: bucket.windowDurationMins,
-        remaining: Math.min(100, Math.max(0, 100 - bucket.usedPercent)),
-        resetsAt: Number.isFinite(bucket.resetsAt) ? bucket.resetsAt : null,
-      }));
-      return { ok: true, windows, plan: typeof usage?.planType === "string" ? usage.planType : null };
+      return summarizeUsage([usage?.primary, usage?.secondary], usage?.planType);
     }
     const state = store.list();
     if (action === "list") return { ok: true, ...state };

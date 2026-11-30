@@ -183,6 +183,7 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
     assetFiles.push(
       [".vite/build/codex-plus-accounts.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountsMain.cjs"), "utf8")],
       [".vite/build/codex-plus-account-store.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountStore.cjs"), "utf8")],
+      [".vite/build/codex-plus-account-usage.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountUsage.cjs"), "utf8")],
     );
   }
   const configPlugins = runtimePlugins.filter(({ configKeys, nativeProvider }) => configKeys?.length || nativeProvider)

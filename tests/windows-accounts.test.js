@@ -6,6 +6,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const { createAccountStore } = require("../src/runtime/host/windowsAccountStore.cjs");
+const { readSavedAccountUsage } = require("../src/runtime/host/windowsAccountUsage.cjs");
 const { loadRuntimePlugins } = require("../src/core/runtime-plugins");
 const { windowsRuntimeAssets } = require("../src/runtime/assets");
 const patch = require("../src/patches/windows/26.1117.41037-29803");
@@ -184,4 +185,46 @@ test("account routing pins a new thread and invokes affinity before a later nati
   await accounts.beforeTurn(local, "new-chat", operation);
   await accounts.beforeTurn(local, "plugin-chat", { request: { model: "custom" } });
   assert.deepEqual(observed, ["open", "new-chat", "native:new-chat", "new-chat"]);
+});
+
+test("usage for a saved account reads its snapshot without changing the active account", async (t) => {
+  const { home, store, signIn } = fixture(t);
+  signIn("inactive", "inactive-revision", "saved-workspace");
+  const [inactive] = store.list().accounts;
+  signIn("active", "active-revision", "active-workspace");
+  const auth = path.join(home, "auth.json");
+  const before = fs.readFileSync(auth);
+  const identity = store.usageIdentity(inactive.id);
+  const usage = await readSavedAccountUsage(identity, async (url, options) => {
+    assert.equal(url, "https://chatgpt.com/backend-api/wham/usage");
+    assert.equal(options.headers.Authorization, "Bearer fixture");
+    assert.equal(options.headers["ChatGPT-Account-ID"], "saved-workspace");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    return Response.json({
+      account_id: "saved-workspace",
+      plan_type: "plus",
+      rate_limit: {
+        primary_window: { used_percent: 25, limit_window_seconds: 18000, reset_at: 1900000000 },
+        secondary_window: { used_percent: 120, limit_window_seconds: 604800 },
+      },
+    });
+  });
+  assert.deepEqual(usage, { ok: true, plan: "plus", windows: [
+    { minutes: 300, remaining: 75, resetsAt: 1900000000 },
+    { minutes: 10080, remaining: 0, resetsAt: null },
+  ] });
+  assert.deepEqual(fs.readFileSync(auth), before);
+});
+
+test("saved usage distinguishes revoked sessions and rejects a mismatched workspace", async () => {
+  const identity = { accessToken: "fixture", workspace: "saved-workspace" };
+  const unauthorized = await readSavedAccountUsage(identity, async () => new Response(null, { status: 401 }));
+  assert.deepEqual(unauthorized, { ok: false, reason: "sign-in-required" });
+  const mismatched = await readSavedAccountUsage(identity,
+    async () => Response.json({ plan_type: "plus", account_id: "other-workspace" }));
+  assert.deepEqual(mismatched, { ok: false, reason: "usage-unavailable" });
+  const withoutLimits = await readSavedAccountUsage(identity,
+    async () => Response.json({ plan_type: "free", rate_limit: null }));
+  assert.deepEqual(withoutLimits, { ok: true, plan: "free", windows: [] });
 });

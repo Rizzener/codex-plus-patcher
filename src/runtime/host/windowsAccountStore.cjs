@@ -143,6 +143,14 @@ function createAccountStore(home, encryption) {
     };
   }
 
+  function usageIdentity(id) {
+    ensureDirectory();
+    const entry = saved(id);
+    if (!entry) return null;
+    const { tokens } = JSON.parse(entry.contents);
+    return { accessToken: tokens.access_token, workspace: entry.workspace, userId: entry.userId };
+  }
+
   function remove(id) {
     ensureDirectory();
     const active = current();
@@ -150,7 +158,7 @@ function createAccountStore(home, encryption) {
     fs.unlinkSync(snapshotPath(id));
   }
 
-  return { activeId: () => current()?.account?.id ?? null, list, transition, remove };
+  return { activeId: () => current()?.account?.id ?? null, list, transition, remove, usageIdentity };
 }
 
 module.exports = { createAccountStore, validId };
