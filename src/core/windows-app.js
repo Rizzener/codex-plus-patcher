@@ -175,6 +175,10 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
   assetFiles.push([".vite/build/codex-plus-devtools.cjs",
     fs.readFileSync(path.join(runtimeRoot, "host/windowsDevtools.cjs"), "utf8")]);
+  assetFiles.push(
+    [".vite/build/codex-plus-accounts.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountsMain.cjs"), "utf8")],
+    [".vite/build/codex-plus-account-store.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountStore.cjs"), "utf8")],
+  );
   const configPlugins = runtimePlugins.filter(({ configKeys, nativeProvider }) => configKeys?.length || nativeProvider)
     .map(({ id, configKeys, configPath, nativeProvider, nativeModels: models }) =>
       ({ id, configKeys, configPath, nativeProvider, nativeModels: models }));
@@ -188,6 +192,7 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const transforms = [
     ["webview/index.html", (html) => patch.patchHtml(html, origins)],
     ...patch.fileTransforms,
+    ...patch.accountTransforms,
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];
   const patchedFiles = transforms.map(([file]) => file);

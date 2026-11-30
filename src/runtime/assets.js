@@ -185,7 +185,8 @@ function runtimeManifest(config, files) {
 function windowsRuntimeAssets(config) {
   const root = "webview/assets/codex-plus/";
   const files = ["api/index.js", "api/diagnostics.js", "api/settings.js", "api/patches.js",
-    "api/commands.js", "api/styles.js", "api/models.js", "api/notifications.js", "host/windowsModels.js"];
+    "api/commands.js", "api/styles.js", "api/models.js", "api/notifications.js", "host/windowsModels.js",
+    "host/windowsAccounts.js", "plugins/windowsAccounts.js"];
   return [
     [root + "runtime-manifest.js", runtimeManifest(config, files)],
     ...["runtime.js", ...files].map((file) => [root + file, fs.readFileSync(runtimeAssetPath(file), "utf8")]),

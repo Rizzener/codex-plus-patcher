@@ -88,6 +88,17 @@ build a second executable with
 `npm run build:windows-exe -- --output work/codex-plus-patcher-next.exe`.
 Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
 
+Open the bottom-left profile menu and select your name to see the active
+ChatGPT account, saved accounts, and **Add account**. Codex restarts to
+switch accounts or open its sign-in screen. During sign-in, **Return to
+previous account** restores the previous session. The same submenu can remove
+saved accounts from this computer.
+
+Account switching uses the file-based ChatGPT login in `CODEX_HOME/auth.json`.
+Saved sessions are stored as Windows-encrypted JSON in `CODEX_HOME/accounts/`
+(`%USERPROFILE%\.codex\accounts` with the standalone launcher). The accounts
+share local Codex chats, projects, settings, and plugins in the same profile.
+
 The Windows x64 port supports Microsoft Store Codex app version
 `26.1117.41037`, build `29803`. It includes the external renderer plugin
 runtime and native provider support. A plugin can declare an OpenAI-compatible

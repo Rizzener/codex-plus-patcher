@@ -24,7 +24,9 @@ try {
   const assets = {};
   for (const file of ["runtime.js", "api/index.js", "api/diagnostics.js", "api/settings.js",
     "api/patches.js", "api/commands.js", "api/styles.js", "api/models.js", "api/notifications.js",
-    "host/windowsModels.js", "host/pluginConfig.cjs", "host/windowsDevtools.cjs"]) {
+    "host/windowsModels.js", "host/pluginConfig.cjs", "host/windowsDevtools.cjs",
+    "host/windowsAccounts.js", "host/windowsAccountsMain.cjs", "host/windowsAccountStore.cjs",
+    "plugins/windowsAccounts.js"]) {
     assets[file] = fs.readFileSync(path.join(root, "src/runtime", file), "base64");
   }
   const entry = path.join(build, "entry.cjs");

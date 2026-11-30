@@ -102,6 +102,26 @@ module.exports = {
       source + '\nrequire("electron").contextBridge.exposeInMainWorld("__codexPlusPluginConfig",(id,key)=>require("electron").ipcRenderer.invoke("codex-plus:plugin-config",id,key));\n' +
         'require("electron").contextBridge.exposeInMainWorld("__codexPlusPluginConfigStatus",(id)=>require("electron").ipcRenderer.invoke("codex-plus:plugin-config-status",id));\n'],
   ],
+  accountTransforms: [
+    [".vite/build/early-bootstrap.js", (source) => {
+      const anchor = 'require("./codex-plus-devtools.cjs");\n';
+      return replaceOnce(source, anchor, anchor + 'require("./codex-plus-accounts.cjs");\n', "Windows accounts main process");
+    }],
+    [".vite/build/early-bootstrap-719-3f2c0f5e5974a155.js", (source) => replaceOnce(source,
+      "s.app.whenReady().then(async()=>{(0,f.r)();",
+      "s.app.whenReady().then(async()=>{globalThis.__codexPlusAccountStartup();(0,f.r)();",
+      "Windows account transition before app-server starts")],
+    [".vite/build/preload.js", (source) =>
+      source + '\nrequire("electron").contextBridge.exposeInMainWorld("__codexPlusAccounts",(a,i)=>require("electron").ipcRenderer.invoke("codex-plus:accounts",a,i));\n'],
+    ["webview/assets/async/811343.a0600a2e94.js", (source) => {
+      const wired = replaceOnce(source, 'eV=a("TzfR");function ez(',
+        'eV=a("TzfR");let CPXProfile=(t,p)=>window.CodexPlusHost.adapters.accounts.profile(n.jsx,x,D.ms,t,p);function ez(',
+        "Windows account submenu components");
+      return replaceOnce(wired, "h=(0,n.jsxs)(V,{disabled:z,onOpenChange:i,workspaceIdentity:d,children:[u,$,m,p]})",
+        "h=CPXProfile(V,{disabled:z,onOpenChange:i,workspaceIdentity:d,children:[u,$,m,p]})",
+        "Windows account submenu in the profile header");
+    }],
+  ],
   patchHtml(html, origins) {
     const patched = replaceOnce(html, title, title + runtime, "Windows runtime entry point");
     return extendConnectSources(patched, origins);
