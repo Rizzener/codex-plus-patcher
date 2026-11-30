@@ -81,10 +81,12 @@ function loadRuntimePlugins(manifestPaths = []) {
   const ids = new Set();
   const nativeModelIds = new Set();
   const nativeEnvKeys = new Set();
+  let hasAccountSwitcher = false;
   return manifestPaths.map((manifestPath) => {
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-      const { id, name, version, apiVersion, entry, connectOrigins = [], configKeys = [], nativeProvider } = manifest;
+      const { id, name, version, apiVersion, entry, connectOrigins = [], configKeys = [], nativeProvider,
+        nativeAccountSwitcher = false } = manifest;
       if (typeof id !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id)) {
         throw new Error("id must be a lowercase, hyphen-separated plugin identifier");
       }
@@ -93,6 +95,9 @@ function loadRuntimePlugins(manifestPaths = []) {
         throw new Error("name and version must be non-empty strings");
       }
       if (apiVersion !== API_VERSION) throw new Error(`expected apiVersion ${API_VERSION}, got ${apiVersion}`);
+      if (typeof nativeAccountSwitcher !== "boolean" || (nativeAccountSwitcher && hasAccountSwitcher)) {
+        throw new Error("nativeAccountSwitcher must be a boolean and can be enabled by only one plugin");
+      }
       if (!Array.isArray(configKeys) || !configKeys.every((key) =>
         typeof key === "string" && /^[A-Z][A-Z0-9_]*$/.test(key))) {
         throw new Error("configKeys must be an array of uppercase .env variable names");
@@ -134,9 +139,10 @@ ${content}
       new vm.Script(source, { filename: entryPath });
       const origins = validateConnectOrigins(connectOrigins);
       ids.add(id);
+      hasAccountSwitcher ||= nativeAccountSwitcher;
       return { id, file: `external/${id}.js`, source, connectOrigins: origins,
         configKeys: [...new Set(configKeys)], configPath: path.join(directory, ".env"),
-        nativeProvider: native.provider, nativeModels: native.models };
+        nativeProvider: native.provider, nativeModels: native.models, nativeAccountSwitcher };
     } catch (error) {
       throw new Error(`Cannot load runtime plugin manifest ${manifestPath}: ${error.message}`, { cause: error });
     }

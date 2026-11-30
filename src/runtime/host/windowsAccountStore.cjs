@@ -90,9 +90,9 @@ function createAccountStore(home, encryption) {
     if (!active?.account && active) return { accounts: [], canAdd: false, restore: null };
     ensureDirectory();
     const previous = pending();
-    if (previous && active?.account) {
+    if (active && (previous || !fs.existsSync(snapshotPath(active.account.id)))) {
       archive(active);
-      fs.unlinkSync(pendingPath);
+      if (previous) fs.unlinkSync(pendingPath);
     }
     const accounts = active ? [{ ...active.account, active: true }] : [];
     for (const filename of fs.readdirSync(directory)) {

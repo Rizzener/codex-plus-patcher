@@ -1,5 +1,6 @@
 (function () {
   const { CodexPlus, CodexPlusHost } = window;
+  let profileEntries;
   CodexPlus.accounts = {
     async request(action, id) {
       try {
@@ -7,6 +8,10 @@
       } catch {
         return { ok: false };
       }
+    },
+    registerProfileEntries(component) {
+      if (profileEntries || typeof component !== "function") throw new Error("Invalid profile menu registration");
+      profileEntries = component;
     },
   };
 
@@ -20,7 +25,7 @@
         props.onOpenChange(value);
         setOpen(value);
       },
-      children: open ? jsx(CodexPlus.accounts.ProfileEntries, {
+      children: open ? jsx(profileEntries, {
         react, jsx, Item, Separator, nativeEntries: props.children,
         keepNative: !props.disabled,
         activeAvatar: props.workspaceIdentity.icon,
@@ -30,7 +35,7 @@
 
   CodexPlusHost.adapters.accounts = {
     profile(jsx, react, menu, submenu, props) {
-      if (!CodexPlus.accounts.ProfileEntries) return jsx(submenu, props);
+      if (!profileEntries) return jsx(submenu, props);
       return jsx(ProfileMenu, { jsx, react, menu, submenu, props });
     },
   };

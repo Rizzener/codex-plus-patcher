@@ -170,15 +170,18 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
 
   const nativeProviders = runtimePlugins.flatMap(({ nativeProvider }) => nativeProvider ? [nativeProvider] : []);
   const nativeModels = runtimePlugins.flatMap(({ nativeModels: models = [] }) => models);
+  const nativeAccountSwitcher = runtimePlugins.some((plugin) => plugin.nativeAccountSwitcher);
   const config = { sourceFamily: "codex", platform: "win32", patchSetId: patch.id,
-    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels };
+    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels, nativeAccountSwitcher };
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
   assetFiles.push([".vite/build/codex-plus-devtools.cjs",
     fs.readFileSync(path.join(runtimeRoot, "host/windowsDevtools.cjs"), "utf8")]);
-  assetFiles.push(
-    [".vite/build/codex-plus-accounts.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountsMain.cjs"), "utf8")],
-    [".vite/build/codex-plus-account-store.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountStore.cjs"), "utf8")],
-  );
+  if (nativeAccountSwitcher) {
+    assetFiles.push(
+      [".vite/build/codex-plus-accounts.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountsMain.cjs"), "utf8")],
+      [".vite/build/codex-plus-account-store.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountStore.cjs"), "utf8")],
+    );
+  }
   const configPlugins = runtimePlugins.filter(({ configKeys, nativeProvider }) => configKeys?.length || nativeProvider)
     .map(({ id, configKeys, configPath, nativeProvider, nativeModels: models }) =>
       ({ id, configKeys, configPath, nativeProvider, nativeModels: models }));
@@ -192,7 +195,7 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const transforms = [
     ["webview/index.html", (html) => patch.patchHtml(html, origins)],
     ...patch.fileTransforms,
-    ...patch.accountTransforms,
+    ...(nativeAccountSwitcher ? patch.accountTransforms : []),
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];
   const patchedFiles = transforms.map(([file]) => file);

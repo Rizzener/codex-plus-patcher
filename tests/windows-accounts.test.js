@@ -5,6 +5,8 @@ const path = require("node:path");
 const test = require("node:test");
 
 const { createAccountStore } = require("../src/runtime/host/windowsAccountStore.cjs");
+const { loadRuntimePlugins } = require("../src/core/runtime-plugins");
+const { windowsRuntimeAssets } = require("../src/runtime/assets");
 const patch = require("../src/patches/windows/26.1117.41037-29803");
 
 function fixture(t) {
@@ -33,6 +35,8 @@ test("add, cancel, and switch preserve both accounts and the latest native crede
   const first = signIn("first", "original");
   const [a] = store.list().accounts;
   assert.deepEqual(Object.keys(a).sort(), ["active", "email", "id", "name"]);
+  assert.equal(fs.readFileSync(authPath, "utf8"), first);
+  assert.equal(fs.existsSync(path.join(home, "accounts", `${a.id}.json`)), true);
   store.transition("add", null, a.id);
   assert.equal(fs.existsSync(authPath), false);
   assert.equal(store.list().restore, a.id);
@@ -65,10 +69,27 @@ test("failed or stale transitions preserve the current auth file", (t) => {
   assert.throws(() => store.transition("add", null, a.id), /changed before the switch/);
   const [b] = store.list().accounts;
   assert.throws(() => store.transition("switch", "../auth", b.id), /Invalid saved account ID/);
-  assert.throws(() => store.transition("switch", a.id, b.id), /unavailable/);
+  assert.throws(() => store.transition("switch", "0".repeat(64), b.id), /unavailable/);
   assert.equal(fs.readFileSync(authPath, "utf8"), next);
   fs.writeFileSync(authPath, JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: "fixture" }));
   assert.deepEqual(store.list(), { accounts: [], canAdd: false, restore: null });
+});
+
+test("the Windows account bridge is opt-in and loaded before the external renderer plugin", (t) => {
+  const { home } = fixture(t);
+  const manifest = path.join(home, "plugin.json");
+  fs.writeFileSync(path.join(home, "index.js"), "module.exports = {};");
+  const descriptor = { id: "windows-accounts", name: "Accounts", version: "1.0.0", apiVersion: 1, entry: "index.js" };
+  for (const enabled of [false, true]) {
+    fs.writeFileSync(manifest, JSON.stringify({ ...descriptor, ...(enabled ? { nativeAccountSwitcher: true } : {}) }));
+    const [plugin] = loadRuntimePlugins([manifest]);
+    assert.equal(plugin.nativeAccountSwitcher, enabled);
+    const files = windowsRuntimeAssets({ nativeAccountSwitcher: plugin.nativeAccountSwitcher }).map(([file]) => file);
+    assert.equal(files.some((file) => file.endsWith("/host/windowsAccounts.js")), enabled);
+    assert(!files.some((file) => file.endsWith("/plugins/windowsAccounts.js")));
+  }
+  fs.writeFileSync(manifest, JSON.stringify({ ...descriptor, nativeAccountSwitcher: "true" }));
+  assert.throws(() => loadRuntimePlugins([manifest]), /nativeAccountSwitcher must be a boolean/);
 });
 
 test("a failed live switch can restore the preceding file and pending sign-in", (t) => {

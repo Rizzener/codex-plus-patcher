@@ -88,7 +88,13 @@ build a second executable with
 `npm run build:windows-exe -- --output work/codex-plus-patcher-next.exe`.
 Press F12 or Ctrl+Shift+I in the patched app to toggle DevTools.
 
-Open the bottom-left profile menu and select your name to see the active
+The account switcher is an optional Windows plugin. Install its
+`plugin.json` and renderer entry under
+`%USERPROFILE%\.codex\patches\windows-accounts\` and enable
+`"nativeAccountSwitcher": true` in its manifest. The entry registers the
+profile submenu with `CodexPlus.accounts.registerProfileEntries`.
+
+With the plugin installed, open the bottom-left profile menu and select your name to see the active
 ChatGPT account, saved accounts, and **Add account**. Codex reconnects its
 local app-server while keeping the application open. Saved sessions switch
 without opening the browser. During sign-in, **Return to
@@ -96,7 +102,7 @@ previous account** restores the previous session. The same submenu can remove
 saved accounts from this computer.
 
 Account switching uses the file-based ChatGPT login in `CODEX_HOME/auth.json`.
-Saved sessions are stored as Windows-encrypted JSON in `CODEX_HOME/accounts/`
+The plugin automatically saves the current login as Windows-encrypted JSON in `CODEX_HOME/accounts/`
 (`%USERPROFILE%\.codex\accounts` with the standalone launcher). The accounts
 share local Codex chats, projects, settings, and plugins in the same profile.
 
