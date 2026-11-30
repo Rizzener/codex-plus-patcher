@@ -86,7 +86,7 @@ function loadRuntimePlugins(manifestPaths = []) {
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       const { id, name, version, apiVersion, entry, connectOrigins = [], configKeys = [], nativeProvider,
-        nativeAccountSwitcher = false } = manifest;
+        nativeAccountSwitcher = false, nativeAccounts = false, nativeSettingsPages = false } = manifest;
       if (typeof id !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id)) {
         throw new Error("id must be a lowercase, hyphen-separated plugin identifier");
       }
@@ -97,6 +97,9 @@ function loadRuntimePlugins(manifestPaths = []) {
       if (apiVersion !== API_VERSION) throw new Error(`expected apiVersion ${API_VERSION}, got ${apiVersion}`);
       if (typeof nativeAccountSwitcher !== "boolean" || (nativeAccountSwitcher && hasAccountSwitcher)) {
         throw new Error("nativeAccountSwitcher must be a boolean and can be enabled by only one plugin");
+      }
+      if (typeof nativeAccounts !== "boolean" || typeof nativeSettingsPages !== "boolean") {
+        throw new Error("nativeAccounts and nativeSettingsPages must be booleans");
       }
       if (!Array.isArray(configKeys) || !configKeys.every((key) =>
         typeof key === "string" && /^[A-Z][A-Z0-9_]*$/.test(key))) {
@@ -142,7 +145,7 @@ ${content}
       hasAccountSwitcher ||= nativeAccountSwitcher;
       return { id, file: `external/${id}.js`, source, connectOrigins: origins,
         configKeys: [...new Set(configKeys)], configPath: path.join(directory, ".env"),
-        nativeProvider: native.provider, nativeModels: native.models, nativeAccountSwitcher };
+        nativeProvider: native.provider, nativeModels: native.models, nativeAccountSwitcher, nativeAccounts, nativeSettingsPages };
     } catch (error) {
       throw new Error(`Cannot load runtime plugin manifest ${manifestPath}: ${error.message}`, { cause: error });
     }

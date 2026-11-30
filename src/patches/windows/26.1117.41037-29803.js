@@ -102,6 +102,29 @@ module.exports = {
       source + '\nrequire("electron").contextBridge.exposeInMainWorld("__codexPlusPluginConfig",(id,key)=>require("electron").ipcRenderer.invoke("codex-plus:plugin-config",id,key));\n' +
         'require("electron").contextBridge.exposeInMainWorld("__codexPlusPluginConfigStatus",(id)=>require("electron").ipcRenderer.invoke("codex-plus:plugin-config-status",id));\n'],
   ],
+  settingsPageTransforms: [
+    ["webview/assets/async/468418.d29c9693b2.js", (source) => {
+      const wired = replaceOnce(source, "function eq(e){var t,a,i,o,d",
+        "let CPXNav=d;function eq(e){var t,a,i,o,d", "Windows Account settings router");
+      return replaceOnce(wired, '},e.slug)}),null]},e.key)',
+        '},e.slug)}),window.CodexPlusHost.adapters.settingsPages.links(s.jsx,CPXNav.zy,CPXNav.Zp,el.jl,e.key,tg)]},e.key)',
+        "Windows Account settings navigation");
+    }],
+    ["webview/assets/async/191628.7c4ce6e8ec.js", (source) => replaceOnce(source,
+      "let o=tz.Fu[s];",
+      "let o=window.CodexPlusHost.adapters.settingsPages.page(r.jsx,u,s,l.hash,tz.Fu[s]);",
+      "Windows Account settings page")],
+  ],
+  accountDispatchTransforms: [
+    ["webview/assets/async/992177.b0247e49de.js", (source) => replaceOnce(source,
+      "async function E(e,t,r,{afterConversationCreated:a,",
+      "async function E(...a){return window.CodexPlusHost.adapters.accounts.opening(CPXOpen,a)}async function CPXOpen(e,t,r,{afterConversationCreated:a,",
+      "Windows local account routing before chat creation")],
+    ["webview/assets/async/911644.eaf037cac0.js", (source) => replaceOnce(source,
+      "async function of(e,t){let n=e.observeRequest();try{",
+      "async function of(e,t){let n=e.observeRequest();try{await window.CodexPlusHost.adapters.accounts.beforeTurn(e,t,n);",
+      "Windows local account routing before a turn")],
+  ],
   accountTransforms: [
     [".vite/build/early-bootstrap.js", (source) => {
       const anchor = 'require("./codex-plus-devtools.cjs");\n';

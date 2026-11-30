@@ -171,12 +171,15 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const nativeProviders = runtimePlugins.flatMap(({ nativeProvider }) => nativeProvider ? [nativeProvider] : []);
   const nativeModels = runtimePlugins.flatMap(({ nativeModels: models = [] }) => models);
   const nativeAccountSwitcher = runtimePlugins.some((plugin) => plugin.nativeAccountSwitcher);
+  const nativeAccounts = runtimePlugins.some((plugin) => plugin.nativeAccounts);
+  const nativeSettingsPages = runtimePlugins.some((plugin) => plugin.nativeSettingsPages);
   const config = { sourceFamily: "codex", platform: "win32", patchSetId: patch.id,
-    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels, nativeAccountSwitcher };
+    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels, nativeAccountSwitcher, nativeAccounts, nativeSettingsPages,
+  };
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
   assetFiles.push([".vite/build/codex-plus-devtools.cjs",
     fs.readFileSync(path.join(runtimeRoot, "host/windowsDevtools.cjs"), "utf8")]);
-  if (nativeAccountSwitcher) {
+  if (nativeAccounts || nativeAccountSwitcher) {
     assetFiles.push(
       [".vite/build/codex-plus-accounts.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountsMain.cjs"), "utf8")],
       [".vite/build/codex-plus-account-store.cjs", fs.readFileSync(path.join(runtimeRoot, "host/windowsAccountStore.cjs"), "utf8")],
@@ -195,7 +198,9 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const transforms = [
     ["webview/index.html", (html) => patch.patchHtml(html, origins)],
     ...patch.fileTransforms,
-    ...(nativeAccountSwitcher ? patch.accountTransforms : []),
+    ...(nativeAccounts || nativeAccountSwitcher ? patch.accountTransforms : []),
+    ...(nativeSettingsPages ? patch.settingsPageTransforms : []),
+    ...(nativeAccounts ? patch.accountDispatchTransforms : []),
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];
   const patchedFiles = transforms.map(([file]) => file);

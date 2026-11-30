@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const { createAccountStore } = require("../src/runtime/host/windowsAccountStore.cjs");
 const { loadRuntimePlugins } = require("../src/core/runtime-plugins");
@@ -120,4 +121,67 @@ test("Windows account hooks require the exact native submenu and local server li
   assert.match(profile(menuSource), /h=CPXProfile\(V,/);
   assert.throws(() => bind(lifecycle.repeat(2)));
   assert.throws(() => profile(menuSource.replace("workspaceIdentity", "profile")));
+});
+
+test("Windows account features can opt in alongside the profile menu plugin", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "codex-plus-account-plugins-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(directory, "index.js"), "module.exports = {};");
+  const manifest = { name: "Fixture", version: "1", apiVersion: 1, entry: "index.js" };
+  const menuPath = path.join(directory, "menu.json");
+  const pagePath = path.join(directory, "page.json");
+  fs.writeFileSync(menuPath, JSON.stringify({ ...manifest, id: "profile-menu", nativeAccountSwitcher: true }));
+  fs.writeFileSync(pagePath, JSON.stringify({ ...manifest, id: "account-page", nativeAccounts: true, nativeSettingsPages: true }));
+  const [menu, page] = loadRuntimePlugins([menuPath, pagePath]);
+  assert.equal(menu.nativeAccountSwitcher, true);
+  assert.equal(page.nativeAccountSwitcher, false);
+  assert.equal(page.nativeAccounts, true);
+  const assets = windowsRuntimeAssets(page).map(([file]) => file);
+  assert(assets.some((file) => file.endsWith("/host/windowsAccounts.js")));
+  assert(assets.some((file) => file.endsWith("/host/windowsSettings.js")));
+  assert(!windowsRuntimeAssets(menu).some(([file]) => file.endsWith("/host/windowsSettings.js")));
+  fs.writeFileSync(pagePath, JSON.stringify({ ...manifest, id: "account-page", nativeSettingsPages: "true" }));
+  assert.throws(() => loadRuntimePlugins([pagePath]), /must be booleans/);
+});
+
+test("Windows settings and account dispatch hooks require unique anchors", () => {
+  const anchors = [
+    ["function eq(e){var t,a,i,o,d},e.slug)}),null]},e.key)", /settingsPages[.]links/],
+    ["let o=tz.Fu[s];", /settingsPages.page/],
+    ["async function E(e,t,r,{afterConversationCreated:a,", /accounts.opening/],
+    ["async function of(e,t){let n=e.observeRequest();try{", /accounts.beforeTurn/],
+  ];
+  [...patch.settingsPageTransforms, ...patch.accountDispatchTransforms].forEach(([, transform], index) => {
+    const [anchor, replacement] = anchors[index];
+    assert.match(transform(anchor), replacement);
+    assert.throws(() => transform(""));
+    assert.throws(() => transform(anchor + anchor));
+  });
+});
+
+test("account routing pins a new thread and invokes affinity before a later native turn", async () => {
+  const window = {
+    CodexPlus: {},
+    CodexPlusHost: { adapters: { pluginModels: { isPluginModel: (id) => id === "custom" } } },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsAccounts.js"), "utf8"), { window });
+  const observed = [];
+  window.CodexPlus.accounts.registerRouting({
+    enabled: () => true,
+    async select({ kind, threadId }) {
+      observed.push(kind === "open" ? kind : threadId);
+      if (kind === "open") return (id) => observed.push(id);
+    },
+  });
+  const accounts = window.CodexPlusHost.adapters.accounts;
+  const local = { getHostId: () => "local" };
+  const operation = { request: {} };
+  await accounts.opening(async (_scope, _host, _request, options) => {
+    await options.afterConversationCreated("new-chat");
+    await accounts.beforeTurn(local, "new-chat", operation);
+    await assert.rejects(accounts.beforeTurn(local, "another-chat", operation), /Wait for the new chat/);
+  }, [null, "local", {}, { afterConversationCreated: (id) => observed.push("native:" + id) }]);
+  await accounts.beforeTurn(local, "new-chat", operation);
+  await accounts.beforeTurn(local, "plugin-chat", { request: { model: "custom" } });
+  assert.deepEqual(observed, ["open", "new-chat", "native:new-chat", "new-chat"]);
 });

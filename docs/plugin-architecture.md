@@ -81,3 +81,15 @@ Disallowed hook code:
 // Bad: feature styling belongs in a plugin or API, not in minified glue.
 function CPXColor(project){return project.pinned ? "purple" : "blue"}
 ```
+
+## Windows Account extensions
+
+A local manifest can opt into `nativeSettingsPages` and call
+`CodexPlus.ui.settings.registerAccountPage({ id, title, icon, render })`.
+The host supplies `jsx` to the optional icon and `{ jsx, react }` to the page.
+The page appears under Account in Settings.
+
+`nativeAccounts` enables the account bridge and local chat routing hooks
+independently of `nativeAccountSwitcher`, which owns the profile submenu.
+The bridge returns display metadata and native usage for the active account.
+Account files and credentials stay in the main process.

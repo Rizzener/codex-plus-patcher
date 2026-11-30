@@ -73,6 +73,22 @@ ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
   let acquired = false;
   try {
     if (busy) return { ok: false, reason: "switching" };
+    if (action === "usage") {
+      const connection = getLocalConnection?.();
+      if (!validId(id) || store.activeId() !== id || connection?.getTransportKind() !== "stdio" ||
+          connection.getConnectionState() !== "connected") return { ok: false };
+      const data = await connection.sendAppServerRequest("account/rateLimits/read", { excludeResetCreditDetails: true },
+        undefined, { timeoutMs: 5000 });
+      if (busy || store.activeId() !== id) return { ok: false };
+      const usage = data.rateLimitsByLimitId?.codex ?? data.rateLimits;
+      const windows = [usage?.primary, usage?.secondary].filter((bucket) =>
+        Number.isFinite(bucket?.usedPercent) && Number.isFinite(bucket.windowDurationMins)).map((bucket) => ({
+        minutes: bucket.windowDurationMins,
+        remaining: Math.min(100, Math.max(0, 100 - bucket.usedPercent)),
+        resetsAt: Number.isFinite(bucket.resetsAt) ? bucket.resetsAt : null,
+      }));
+      return { ok: true, windows, plan: typeof usage?.planType === "string" ? usage.planType : null };
+    }
     const state = store.list();
     if (action === "list") return { ok: true, ...state };
 

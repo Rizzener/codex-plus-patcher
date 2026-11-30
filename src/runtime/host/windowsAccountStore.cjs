@@ -32,8 +32,9 @@ function readAccount(contents) {
   const workspace = tokens.account_id || "";
   const id = createHash("sha256").update(JSON.stringify([user, workspace])).digest("hex");
   const label = (value) => typeof value === "string" ? value.trim().slice(0, 160) : "";
+  const plan = label(claims["https://api.openai.com/auth"]?.chatgpt_plan_type);
   return {
-    account: { id, name: label(claims.name), email: label(claims.email) },
+    account: { id, name: label(claims.name), email: label(claims.email), ...(plan ? { plan } : {}) },
     userId: claims["https://api.openai.com/auth"]?.chatgpt_user_id,
     workspace,
   };
@@ -149,7 +150,7 @@ function createAccountStore(home, encryption) {
     fs.unlinkSync(snapshotPath(id));
   }
 
-  return { list, transition, remove };
+  return { activeId: () => current()?.account?.id ?? null, list, transition, remove };
 }
 
 module.exports = { createAccountStore, validId };
