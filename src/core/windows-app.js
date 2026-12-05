@@ -200,7 +200,7 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
     ["webview/index.html", (html) => patch.patchHtml(html, origins)],
     ...patch.fileTransforms,
     ...(nativeAccounts || nativeAccountSwitcher ? patch.accountTransforms : []),
-    ...(nativeSettingsPages ? patch.settingsPageTransforms : []),
+    ...(nativeSettingsPages ? [...patch.settingsPageTransforms, ...patch.usageRailTransforms] : []),
     ...(nativeAccounts ? patch.accountDispatchTransforms : []),
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];

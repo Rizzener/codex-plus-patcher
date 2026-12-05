@@ -115,6 +115,12 @@ module.exports = {
       "let o=window.CodexPlusHost.adapters.settingsPages.page(r.jsx,u,s,l.hash,tz.Fu[s]);",
       "Windows Account settings page")],
   ],
+  usageRailTransforms: [
+    ["webview/assets/async/212106.25764f7d75.js", (source) => replaceOnce(source,
+      "U=B[59],U}function X(e){",
+      "U=B[59],window.CodexPlusHost.adapters.settingsPages.usageRail(a,s,u.Ab,H,U)}function X(e){",
+      "Windows ambient usage rail extension")],
+  ],
   accountDispatchTransforms: [
     ["webview/assets/async/992177.b0247e49de.js", (source) => replaceOnce(source,
       "async function E(e,t,r,{afterConversationCreated:a,",

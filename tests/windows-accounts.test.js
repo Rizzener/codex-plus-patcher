@@ -228,3 +228,24 @@ test("saved usage distinguishes revoked sessions and rejects a mismatched worksp
     async () => Response.json({ plan_type: "free", rate_limit: null }));
   assert.deepEqual(withoutLimits, { ok: true, plan: "free", windows: [] });
 });
+
+test("Windows usage rail hook preserves native usage and adds its opt-in meter", () => {
+  const [, transform] = patch.usageRailTransforms[0];
+  const anchor = "U=B[59],U}function X(e){";
+  assert(transform(anchor).includes(".usageRail(a,s,u.Ab,H,U)"));
+  assert.throws(() => transform(anchor + anchor));
+  const window = { CodexPlus: { ui: { settings: {} } }, CodexPlusHost: { adapters: {} } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/runtime/host/windowsSettings.js"), "utf8"), { window });
+  const adapter = window.CodexPlusHost.adapters.settingsPages;
+  const native = {};
+  const runtime = { jsx: (element, props) => ({ element, ...props }), Fragment: "fragment" };
+  assert.equal(adapter.usageRail(runtime, null, null, null, native), native);
+  function Meter() {}
+  window.CodexPlus.ui.settings.registerUsageMeter("fixture", Meter);
+  let page;
+  const result = adapter.usageRail(runtime, null, null, (path) => { page = path; }, native);
+  assert.equal(result.children[0], native);
+  assert.equal(result.children[1].element, Meter);
+  result.children[1].openSettings();
+  assert.equal(page, "/settings/account#fixture");
+});

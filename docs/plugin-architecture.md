@@ -87,7 +87,10 @@ function CPXColor(project){return project.pinned ? "purple" : "blue"}
 A local manifest can opt into `nativeSettingsPages` and call
 `CodexPlus.ui.settings.registerAccountPage({ id, title, icon, render })`.
 The host supplies `jsx` to the optional icon and `{ jsx, react }` to the page.
-The page appears under Account in Settings.
+The page appears under Account in Settings. The same capability provides
+`registerUsageMeter(id, component)` to render alongside the native usage meter.
+The component receives `{ jsx, react, Menu, openSettings }`. Use the page id
+to make `openSettings()` navigate to the matching account settings page.
 
 `nativeAccounts` enables the account bridge and local chat routing hooks
 independently of `nativeAccountSwitcher`, which owns the profile submenu.
