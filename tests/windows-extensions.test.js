@@ -172,3 +172,22 @@ test("Windows DevTools preferences fail closed when the expected anchors change"
   assert.equal(transform(anchor + ";" + anchor), "devTools:!0;devTools:!0");
   assert.throws(() => transform(anchor), /Unexpected Windows DevTools preference anchors/);
 });
+
+test("Windows repeat launch requests a fresh native window and preserves ordinary activation", async () => {
+  const [, transform] = patch.newWindowTransform;
+  const source = `async function start(Z,eM,eB,B){
+    let out,te=async(e,t)=>{try{let r=eM.getPrimaryWindow()??await eB("/");out=r}catch(e){throw e}};
+    Z(e=>{let t=null!=B.windowsActivation?Aq(e):null;return te()});
+    return ()=>out;
+  }`;
+  assert.throws(() => transform(""), /second instance window action/);
+  let launch;
+  const start = Function("return " + transform(source))();
+  const readWindow = await start((handler) => { launch = handler; }, { getPrimaryWindow: () => "existing" },
+    async () => "new", { windowsActivation: null });
+  await launch([]);
+  assert.equal(readWindow(), "existing");
+  launch(["--codex-plus-new-window"]);
+  await Promise.resolve();
+  assert.equal(readWindow(), "new");
+});

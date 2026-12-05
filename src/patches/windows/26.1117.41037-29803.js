@@ -61,6 +61,15 @@ function patchOpeningDispatch(source) {
     "Windows composer dispatch thread model");
 }
 
+function patchNewWindow(source) {
+  const request = replaceOnce(source, 'Z(e=>{let t=null!=B.windowsActivation?Aq(e):null;',
+    'Z(e=>{if(e.includes("--codex-plus-new-window"))return void te(void 0,void 0,!0);let t=null!=B.windowsActivation?Aq(e):null;',
+    "Windows second instance window action");
+  return replaceOnce(request, 'te=async(e,t)=>{try{let r=eM.getPrimaryWindow()??await eB("/");',
+    'te=async(e,t,n)=>{try{let r=n?await eB("/"):(eM.getPrimaryWindow()??await eB("/"));',
+    "Windows second instance native window factory");
+}
+
 module.exports = {
   id: "codex-win32-x64-26.1117.41037-29803",
   codexVersion: "26.1117.41037",
@@ -93,6 +102,7 @@ module.exports = {
     ["webview/assets/async/688692.f45a6492e8.js", modelSettingsCatalog("eI", "eC", "(0,V.Ym)(h)", "let eJ=q;", "eF", "eJ")],
     ["webview/assets/async/992177.b0247e49de.js", patchOpeningDispatch],
   ],
+  newWindowTransform: [".vite/build/early-bootstrap-916-2fd4cc5178eaa3b5.js", patchNewWindow],
   pluginConfigTransforms: [
     [".vite/build/early-bootstrap.js", (source) => {
       const anchor = 'require("./codex-plus-devtools.cjs");\n';

@@ -6,7 +6,7 @@ async function promptRunningCopyAction({ pids, input = process.stdin, output = p
     throw new Error("A patched Codex copy is already running. Run the patcher in a terminal to choose an action.");
   }
   output.write(`\nОбнаружен запущенный Codex Plus (PID ${pids.join(", ")}).\n`);
-  output.write("  1. Запустить ещё один (без обновления, с тем же профилем)\n");
+  output.write("  1. Открыть новое окно (без обновления, с тем же профилем)\n");
   output.write("  2. Закрыть активный, обновить и запустить (включая трей)\n");
   output.write("  0. Выход\n");
   output.write("Закрытие завершит процессы этой копии и может прервать активную операцию.\n");

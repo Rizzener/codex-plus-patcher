@@ -20,8 +20,8 @@ async function main() {
       const action = await promptRunningCopyAction({ pids: activePids });
       if (action === "exit") return;
       if (action === "launch") {
-        const launched = await launchWindowsApp({ targetApp, devHome: codexHome, electronUserDataPath: userData });
-        console.log(`Started Codex Plus (PID ${launched.pid}); the existing window may be activated.`);
+        await launchWindowsApp({ targetApp, devHome: codexHome, electronUserDataPath: userData, newWindow: true });
+        console.log("Отправлена команда открыть новое окно Codex Plus.");
         return;
       }
       console.log("Closing the active patched Codex copy...");

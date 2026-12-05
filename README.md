@@ -76,8 +76,8 @@ beside the executable, and starts Codex with `%USERPROFILE%\.codex` and
 selected version and paths. If the target copy is already running, the
 executable shows a terminal menu:
 
-- **Запустить ещё один** starts the current build without applying changes;
-  it uses the same profile and may activate the existing window.
+- **Открыть новое окно** asks the running Codex Plus instance to open another
+  window with the same profile. This uses the current build.
 - **Закрыть активный** closes that copy and its tray processes, applies the
   update, then starts it again. Closing may interrupt an active operation.
 - Choose **0** to exit without changing the running app.

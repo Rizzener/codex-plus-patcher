@@ -43,7 +43,7 @@ test("the active-copy TUI offers launch, close-and-update, and exit actions", as
     }),
   });
   assert.equal(action, "close-and-update");
-  assert.match(output.value, /1\. Запустить ещё один/);
+  assert.match(output.value, /1\. Открыть новое окно/);
   assert.match(output.value, /2\. Закрыть активный, обновить и запустить \(включая трей\)/);
   assert.match(output.value, /может прервать активную операцию/);
   assert.match(output.value, /Введите 1, 2 или 0/);

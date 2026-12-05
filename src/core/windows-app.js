@@ -58,6 +58,7 @@ function readManagedTarget(target) {
   if (info.platform !== "win32" || info.patchSetId !== patch.id) {
     throw new Error(`Target was built with a different Windows patch set: ${target}`);
   }
+  return info;
 }
 
 function reserveTarget(target) {
@@ -174,7 +175,7 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const nativeAccounts = runtimePlugins.some((plugin) => plugin.nativeAccounts);
   const nativeSettingsPages = runtimePlugins.some((plugin) => plugin.nativeSettingsPages);
   const config = { sourceFamily: "codex", platform: "win32", patchSetId: patch.id,
-    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels, nativeAccountSwitcher, nativeAccounts, nativeSettingsPages,
+    codexVersion: identity.version, bundleVersion: identity.bundleVersion, nativeProviders, nativeModels, nativeAccountSwitcher, nativeAccounts, nativeSettingsPages, newWindowOnLaunch: true,
   };
   const assetFiles = addRuntimePluginAssets(windowsRuntimeAssets(config), runtimePlugins);
   assetFiles.push([".vite/build/codex-plus-devtools.cjs",
@@ -199,12 +200,13 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   const transforms = [
     ["webview/index.html", (html) => patch.patchHtml(html, origins)],
     ...patch.fileTransforms,
+    patch.newWindowTransform,
     ...(nativeAccounts || nativeAccountSwitcher ? patch.accountTransforms : []),
     ...(nativeSettingsPages ? [...patch.settingsPageTransforms, ...patch.usageRailTransforms] : []),
     ...(nativeAccounts ? patch.accountDispatchTransforms : []),
     ...(configPlugins.length ? patch.pluginConfigTransforms : []),
   ];
-  const patchedFiles = transforms.map(([file]) => file);
+  const patchedFiles = [...new Set(transforms.map(([file]) => file))];
   const updating = Boolean(fs.lstatSync(target, { throwIfNoEntry: false }));
   if (updating) readManagedTarget(target);
   const result = {
@@ -265,9 +267,12 @@ function applyWindowsApp({ sourceApp, targetApp, runtimePlugins = [], dryRun = f
   }
 }
 
-function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebuggingPort }) {
+function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebuggingPort, newWindow = false }) {
   const target = fs.realpathSync(targetApp);
-  readManagedTarget(target);
+  const info = readManagedTarget(target);
+  if (newWindow && !info.newWindowOnLaunch) {
+    throw new Error("Эта копия ещё не поддерживает второе окно. Выбери пункт 2, чтобы обновить её.");
+  }
   const profile = path.join(target, ".codex-plus-profile");
   const codexHome = devHome ?? path.join(profile, "codex-home");
   const userData = electronUserDataPath ?? path.join(profile, "electron");
@@ -275,6 +280,7 @@ function launchWindowsApp({ targetApp, devHome, electronUserDataPath, remoteDebu
   fs.mkdirSync(userData, { recursive: true });
   const command = path.join(target, executableName);
   const args = [`--user-data-dir=${userData}`];
+  if (newWindow) args.push("--codex-plus-new-window");
   if (remoteDebuggingPort != null) {
     const port = Number(remoteDebuggingPort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid remote debugging port");
