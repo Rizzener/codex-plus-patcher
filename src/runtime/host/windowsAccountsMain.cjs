@@ -93,7 +93,7 @@ ipcMain.handle("codex-plus:accounts", async (event, action, id) => {
         undefined, { timeoutMs: 5000 });
       if (busy || store.activeId() !== id) return { ok: false };
       const usage = data.rateLimitsByLimitId?.codex ?? data.rateLimits;
-      return summarizeUsage([usage?.primary, usage?.secondary], usage?.planType);
+      return summarizeUsage([usage?.primary, usage?.secondary], usage?.planType, data.ordinaryUsageAllowed);
     }
     const state = store.list();
     if (action === "list") return { ok: true, ...state };

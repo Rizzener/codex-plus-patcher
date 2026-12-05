@@ -249,3 +249,20 @@ test("Windows usage rail hook preserves native usage and adds its opt-in meter",
   result.children[1].openSettings();
   assert.equal(page, "/settings/account#fixture");
 });
+
+test("saved Swarm accounts respect the provider's usage decision even with quota remaining", async () => {
+  const identity = { accessToken: "fixture" };
+  const lookup = (rateLimit, spent = false) => readSavedAccountUsage(identity, async () => Response.json({
+    plan_type: "plus",
+    spend_control: { reached: spent },
+    rate_limit: {
+      primary_window: { used_percent: 5, limit_window_seconds: 18000 },
+      ...rateLimit,
+    },
+  }));
+  assert.equal((await lookup({ allowed: true })).canExecute, true);
+  assert.equal((await lookup({ allowed: false })).canExecute, false);
+  assert.equal((await lookup({ allowed: true, limit_reached: true })).canExecute, false);
+  assert.equal((await lookup({ allowed: true }, true)).canExecute, false);
+  assert.equal((await lookup({})).canExecute, undefined);
+});

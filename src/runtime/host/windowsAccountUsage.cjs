@@ -1,8 +1,9 @@
 const usageUrl = "https://chatgpt.com/backend-api/wham/usage";
 
-function summarizeUsage(windows, planType) {
+function summarizeUsage(windows, planType, canExecute) {
   return {
     ok: true,
+    ...(typeof canExecute === "boolean" ? { canExecute } : {}),
     windows: windows.filter((bucket) => Number.isFinite(bucket?.usedPercent) &&
       Number.isFinite(bucket.windowDurationMins) && bucket.windowDurationMins > 0).map((bucket) => ({
       minutes: bucket.windowDurationMins,
@@ -37,7 +38,10 @@ async function readSavedAccountUsage(identity, fetchUsage) {
     windowDurationMins: bucket?.limit_window_seconds / 60,
     resetsAt: bucket?.reset_at,
   }));
-  return summarizeUsage(windows, data.plan_type);
+  const usage = data.rate_limit;
+  const canExecute = usage?.allowed === false || usage?.limit_reached === true || data.spend_control?.reached === true
+    ? false : usage?.allowed === true ? true : undefined;
+  return summarizeUsage(windows, data.plan_type, canExecute);
 }
 
 module.exports = { readSavedAccountUsage, summarizeUsage };
